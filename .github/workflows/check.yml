@@ -6,6 +6,10 @@ on:
   push:
   pull_request:
   workflow_dispatch:
+# A newer push stops the run of the one before it on the same branch.
+concurrency:
+  group: check-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   windows:
     runs-on: windows-latest
