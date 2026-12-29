@@ -31,6 +31,10 @@ def check(page):
     assert shown(":scope > .row") and shown(":scope > .refs")
     after = gloss.locator("p").bounding_box()
     assert abs(before["y"] - after["y"]) < 1 and abs(before["x"] - after["x"]) < 1, (before, after)
+    # And they stand under its words, not over them.
+    for sel in (":scope > .row", ":scope > .refs"):
+        box = gloss.locator(sel).bounding_box()
+        assert box["y"] >= after["y"] + after["height"] - 1, (sel, box, after)
     # The link to the line still works.
     gloss.locator(".refs button").first.click()
     # Switched off: everything is seen, as before.

@@ -3436,33 +3436,32 @@ body:has(#walk:not([hidden])) #toast {
    place of a comment, its number, the lines it is on and the copy button stand
    over the corner of the comment only while the mouse or the keyboard is on
    it, so that the text itself never moves. */
+/* The place, the copy button and the lines come under the comment, on the
+   mouse or the keyboard, and never stand over its words. */
 .quietGlosses :is(#glosses, .belowSource) .gloss {
-  position: relative;
+  display: flex;
+  flex-direction: column;
+}
+.quietGlosses :is(#glosses, .belowSource) .gloss > p {
+  order: 1;
 }
 .quietGlosses :is(#glosses, .belowSource) .gloss > .row,
 .quietGlosses :is(#glosses, .belowSource) .gloss > .refs {
-  position: absolute;
-  inset-inline-end: 2px;
+  order: 2;
   float: none;
+  max-height: 0;
   margin: 0;
-  padding: 1px 4px;
-  border-radius: 6px;
-  background: var(--paper);
-  box-shadow: 0 1px 4px #0002;
+  overflow: hidden;
   opacity: 0;
-  pointer-events: none;
   transition: opacity 0.12s;
-  z-index: 2;
-}
-.quietGlosses :is(#glosses, .belowSource) .gloss > .row {
-  top: 0;
 }
 .quietGlosses :is(#glosses, .belowSource) .gloss > .refs {
-  bottom: 0;
+  order: 3;
 }
 .quietGlosses :is(#glosses, .belowSource) .gloss:is(:hover, :focus-within) > :is(.row, .refs) {
+  max-height: none;
+  overflow: visible;
   opacity: 1;
-  pointer-events: auto;
 }
 
 /* The word "מסונכרן" beside the icon of each commentator only when the
