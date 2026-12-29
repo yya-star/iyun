@@ -90,7 +90,7 @@ test("the word search without an index says what is missing", async (p) => {
 // error, with a source open, with the side strips (as most people have them)
 // and without them. A command may open a dialog or a pane; it is closed again
 // before the next one.
-for (const rails of [false])
+for (const rails of [false, true])
   test("every command in the list of all commands runs" + (rails ? ", with side strips" : ""), async (p) => {
     await p.openRef("יוד קי ג-ה");
     const names = p.eval("actions().map(a=>a[0])");
@@ -112,6 +112,25 @@ for (const rails of [false])
     }
     ok(!failed.length, "no command fails:\n" + failed.join("\n"));
   }, { rails });
+
+// With the legend of the marks open in a side strip, opening again a source
+// whose commentaries were shown used to stop half way: the legend counted the
+// commentaries before they had been read again.
+test("the legend in a side strip follows a source opened again", async (p) => {
+  await p.openRef("יוד קי ג-ה");
+  p.key("F7");
+  await p.settle();
+  ok(p.eval("current().expanded"), "the commentaries are shown");
+  p.eval("legend()");
+  await p.settle();
+  ok(p.eval("viewing('legend')"), "the legend is open beside the text");
+  p.eval("show(-1)");
+  await p.settle();
+  await p.openRef("יוד קי ג-ה");
+  ok(p.$$("section p").length === 3, "the source is open again");
+  ok(p.eval("viewing('legend')"), "the legend is still open");
+  ok(!p.$("#commentPane").hidden, "the commentaries are shown again");
+}, { rails: true });
 
 // The same for the menus in the header: each item is pressed once.
 test("every item of the header menus runs", async (p) => {

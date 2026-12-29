@@ -2593,7 +2593,8 @@ function present() {
     ...(v.markers || []),
     ...(v.pairMode === "cross" ? v.cross?.markers || [] : []),
     ...(v.pairMode === "direct" ? v.direct.items.map((i) => i.markers) : []),
-    ...(v.expanded ? selected(v) : [])
+    // The commentaries count once they have been read again.
+    ...(v.expanded && v.groups ? selected(v) : [])
       .filter((g) => v.which === "all" || g.id === v.which)
       .flatMap((g) => [...(g.texts?.values() || [])].map((i) => i.markers)),
   ];
