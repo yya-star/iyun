@@ -187,6 +187,42 @@ function chosen() {
   return out;
 }
 const acts = id("acts");
+// More to do with the line under the words (setting rightMenu): its
+// commentaries, a note, a copy with its place, opening it by itself.
+function lineItems(x) {
+  const v = current(),
+    p = x.p,
+    inSource = !!p.closest("section"),
+    i = inSource ? [...$("section").children].indexOf(p) : -1,
+    done = (fn) => () => {
+      hideActs();
+      fn();
+    },
+    items = [];
+  if (inSource && v) {
+    items.push(
+      ["מפרשים על השורה הזאת", done(() => {
+        v.line = i;
+        if (!v.expanded) togglePane();
+        else drawPane(v);
+      })],
+      ["הערה על השורה הזאת", done(() => editNote(x.lid))],
+    );
+  }
+  items.push(
+    ["העתקת כל השורה עם מראה מקום", done(async () => {
+      const r = await call("where", { bid: x.bid, lid: x.lid });
+      copyText(bodyText(p).trim() + "\n(" + (r.label || v?.label || "") + ")");
+    })],
+    [inSource ? "פתיחת השורה בלשונית חדשה" : "פתיחת הפירוש כטקסט ראשי", done(async () => {
+      const r = await call("where", { bid: x.bid, lid: x.lid });
+      if (r.error) return notice(r.error);
+      openRef(r.q, true);
+    })],
+  );
+  if (v) items.push(["-"], ["שמירת המקור", done(() => runCommand("bookmark")), "Ctrl+D"]);
+  return items;
+}
 function hideActs() {
   acts.hidden = true;
 }
@@ -324,6 +360,12 @@ function showActs() {
       "הערה אישית על המילים (Ctrl+M)",
     ),
   );
+  if (prefs.rightMenu) {
+    const more = button("עוד", null, null, "עוד פעולות על השורה");
+    more.id = "actsMore";
+    acts.append(more);
+    dropdown("actsMore", () => lineItems(list[0]));
+  }
   acts.hidden = false;
   placeActs();
   // Words that are a reference can be opened as one.
@@ -523,8 +565,29 @@ document.addEventListener("contextmenu", (e) => {
     sel.removeAllRanges();
     sel.addRange(r);
   }
+  if (prefs.rightMenu) {
+    const list = chosen();
+    if (list.length) return menuAt(e.clientX, e.clientY, wordItems(list), p);
+  }
   showActs();
 });
+// What can be done with the chosen words, for the menu of the right button.
+function wordItems(list) {
+  const words = list.map((x) => x.text).join(" ");
+  return [
+    ["העתקה", () => copyChosen(false), "Ctrl+C"],
+    ["העתקה עם מראה מקום", () => copyChosen(true), "Ctrl+Shift+C"],
+    ["חיפוש המילים בספרייה", () => {
+      searchMode = "words";
+      lastSearch = { q: words.replace(/(^|\s)[-–]+/g, "$1").replace(/\s+/g, " ").trim().slice(0, 90) };
+      openSearch();
+    }],
+    ["הדגשה", () => paintChosen(prefs.colour), "Ctrl+H"],
+    ["הערה על המילים", () => editNote(null, list), "Ctrl+M"],
+    ["-"],
+    ...lineItems(list[0]),
+  ];
+}
 function filterBox(panel, label) {
   const field = node("input", "", "siftBox");
   field.placeholder = label;

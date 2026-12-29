@@ -18,33 +18,44 @@ function dropdown(key, items) {
     hideMenu();
     anchor = trigger;
     trigger.setAttribute("aria-expanded", "true");
-    menu.replaceChildren();
-    for (let [title, fn, meta] of items()) {
-      if (title === "-") {
-        if (menu.lastChild && menu.lastChild.tagName !== "HR")
-          menu.append(node("hr"));
-        continue;
-      }
-      let b = button(title, () => {
-        hideMenu();
-        fn();
-      });
-      b.setAttribute("role", "menuitem");
-      if (meta) b.append(node("small", meta));
-      menu.append(b);
-    }
-    menu.hidden = false;
+    fillMenu(items());
     let r = trigger.getBoundingClientRect();
-    menu.style.left =
-      Math.max(
-        6,
-        Math.min(innerWidth - menu.offsetWidth - 6, r.right - menu.offsetWidth),
-      ) + "px";
-    menu.style.top =
-      Math.max(5, Math.min(innerHeight - menu.offsetHeight - 6, r.bottom + 5)) +
-      "px";
-    menu.firstChild?.focus({ preventScroll: true });
+    placeMenu(r.right, r.bottom + 5);
   };
+}
+function fillMenu(list) {
+  menu.replaceChildren();
+  for (let [title, fn, meta] of list) {
+    if (title === "-") {
+      if (menu.lastChild && menu.lastChild.tagName !== "HR")
+        menu.append(node("hr"));
+      continue;
+    }
+    let b = button(title, () => {
+      hideMenu();
+      fn();
+    });
+    b.setAttribute("role", "menuitem");
+    if (meta) b.append(node("small", meta));
+    menu.append(b);
+  }
+  if (menu.lastChild?.tagName === "HR") menu.lastChild.remove();
+  menu.hidden = false;
+}
+// The menu with its right edge at x, from y down, inside the window.
+function placeMenu(x, y) {
+  menu.style.left =
+    Math.max(6, Math.min(innerWidth - menu.offsetWidth - 6, x - menu.offsetWidth)) + "px";
+  menu.style.top =
+    Math.max(5, Math.min(innerHeight - menu.offsetHeight - 6, y)) + "px";
+  menu.firstChild?.focus({ preventScroll: true });
+}
+// A menu where the pointer is, as for the right button on the text.
+function menuAt(x, y, list, owner) {
+  hideMenu();
+  anchor = owner;
+  fillMenu(list);
+  placeMenu(x, y);
 }
 function menuKeys(e) {
   if (menu.hidden) return false;

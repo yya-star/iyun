@@ -71,6 +71,13 @@ def check(page):
     area = page.locator("dialog.writing textarea").bounding_box()
     assert area["height"] > 300 and area["width"] > 600, area
     page.evaluate("draft=null;dialog.close()")
+    # Continuous text: no frame, bar or underline repeated on every row.
+    page.evaluate("setOption(OPTIONS.find(o=>o.key==='flow'),true);current().expanded||togglePane();current().line=1;drawPane(current())")
+    page.wait_for_selector("section .lineFocus")
+    assert page.evaluate("getComputedStyle(document.querySelector('section .lineFocus')).outlineStyle") == "none"
+    linked = page.locator("section p.linked")
+    if linked.count():
+        assert page.evaluate("getComputedStyle(document.querySelector('section p.linked')).borderBottomWidth") == "0px"
     print("Views passed")
 
 

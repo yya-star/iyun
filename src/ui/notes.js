@@ -208,6 +208,16 @@ async function editNote(lid = null, pick = null) {
     text: "",
   });
 }
+// A note on the line chosen, or else on the line at the top of the view.
+function noteOnPart() {
+  const v = current();
+  if (!v) return;
+  if (v.line != null) return editNote(v.ids[v.line]);
+  const rows = [...$("section").children],
+    top = Math.max(0, $("nav")?.getBoundingClientRect().bottom || 0);
+  const i = rows.findIndex((p) => p.getBoundingClientRect().bottom > top + 30);
+  editNote(v.ids[i < 0 ? 0 : i]);
+}
 function dirty() {
   return !!draft && draft.text.trim() !== (prefs.notes[draft.key]?.text || "");
 }

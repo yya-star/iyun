@@ -128,6 +128,7 @@ function applyTheme() {
     id(name_)?.classList.toggle("off", prefs.tools.includes(name_));
   for (const b of document.querySelectorAll(".rail [data-view]"))
     b.classList.toggle("off", prefs.tools.includes("rail-" + b.dataset.view));
+  id("railNote")?.classList.toggle("off", prefs.tools.includes("rail-note"));
 }
 setInterval(() => {
   if (prefs.auto !== "off" && document.body.dataset.theme !== themeName()) apply();
@@ -198,6 +199,7 @@ const after = {
   repaint: () => repaint(),
   sides: () => restoreSides(),
   bars: () => drawShell(),
+  pane: () => current()?.groups && drawPane(current()),
   paint: () => {
     repaint();
     paintSoon();
@@ -229,6 +231,8 @@ const OPTIONS = [
   ["marks", "text", "ניקוד וטעמים", "F6 מחליף", () => Object.entries(markLabels), { after: "repaint" }],
   ["flow", "text", "טקסט רציף", "בלי מעבר פסקה בין שורות המאגר"],
   ["numbers", "text", "מספור שורות המקור", ""],
+  ["linkMarks", "marks", "סימון שורות שיש עליהן פירוש", "נקודה ליד השורה כשחלונית המפרשים פתוחה, ובטקסט רציף קו מנוקד מתחתיה"],
+  ["emptyComments", "marks", "מפרשים בלי פירוש על הקטע", "מפרש שאין לו פירוש על הקטע או על השורה שנבחרה", pick_({ end: "בסוף הרשימה", hide: "מוסתרים", keep: "במקומם" }), { after: "pane" }],
   ["multiComments", "marks", "לחיצה על מפרש מוסיפה אותו לנבחרים", "כך מוצגים כמה מפרשים יחד, כמו ש״ך וט״ז. גם בלי ההגדרה: Ctrl עם לחיצה"],
   ["oneScroll", "marks", "כל המפרשים בגלילה אחת", "המפרשים זה אחר זה ברצף אחד, בלי גלילה נפרדת לכל מפרש", null, { after: "repaint" }],
   ["followWords", "marks", "מילה ליד סמל הסנכרון", "״מסונכרן״, ״נעול״ או ״ידני״ ליד הסמל שבראש כל מפרש. בלעדיה רק הסמל"],
@@ -240,6 +244,7 @@ const OPTIONS = [
   ["autoFollow", "marks", "סנכרון גלילת מפרשים", "גלילת המקור מעבירה כל מפרש שאינו נעול לקטע המקושר"],
   ["seif", "marks", "מעבר לסעיף המקביל", "בהשוואת טור ושו״ע, לחיצה מעבירה גם את הצד השני"],
   ["acts", "work", "סרגל פעולות על מילים מסומנות", "הדגשה, העתקה, חיפוש, הערה ופתיחה", null, { isNew: 1 }],
+  ["rightMenu", "work", "תפריט בלחיצה ימנית על הטקסט", "העתקה, חיפוש, הדגשה, הערה, מפרשים על השורה ופתיחה בלשונית. בכיבוי לחיצה ימנית פותחת את סרגל הפעולות, כמו קודם"],
   ["words", "work", "בחירה בעכבר של מילים שלמות", "גרירה שנגמרת באמצע מילה בוחרת את כולה"],
   ["noteInk", "work", "סימון מקומות שיש עליהם הערה", "קו מתחת למילים ועיפרון בסוף השורה", null, { after: "paint", isNew: 1 }],
   ["arrows", "work", "חצים עוברים בין קטעים", "אחרי לחיצה על שורה או על פירוש. בכיבוי החצים גוללים", null, { isNew: 1 }],
@@ -661,6 +666,30 @@ function resize_(d) {
 }
 click("smaller", () => resize_(-1));
 click("bigger", () => resize_(1));
+click("statusOff", () => {
+  prefs.status = false;
+  apply();
+  drawStatus();
+  save();
+  notice("שורת המיקום הוסתרה. אפשר להחזיר אותה בהגדרות ← חלוניות ודף הבית");
+});
+// The parts of the open passage, to go to one of them, without the status line.
+function goToPart() {
+  const items = partItems();
+  if (!items.length) return notice("אין חלקים לבחירה בקטע הזה");
+  modal("מעבר לסעיף בקטע");
+  for (const [label, go, hint] of items)
+    panel.append(
+      button(
+        label + (hint ? " · " + hint : ""),
+        () => {
+          dialog.close();
+          go();
+        },
+        null,
+      ),
+    );
+}
 click("flip", () => {
   if (viewing("look") && railsOn()) closeSide("left");
   else openLook();

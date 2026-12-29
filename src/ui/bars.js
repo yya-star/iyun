@@ -210,8 +210,12 @@ function railEditor(draw) {
       prefs.railSides = l;
       barsChanged(draw);
     };
+  const note = node("div", "", "barRow");
+  note.dataset.item = "note";
+  note.append(node("span", "הערה על הקטע הנוכחי (בראש הסרגל השמאלי)", "barItem"), shownSwitch("rail-note", "הערה על הקטע הנוכחי", draw));
   for (const side of ["right", "left"]) {
     box.append(node("strong", side === "right" ? "הסרגל הימני" : "הסרגל השמאלי", "railSide"));
+    if (side === "left") box.append(note);
     lists[side].forEach((v, i) => {
       const row = node("div", "", "barRow"),
         where = node("select");

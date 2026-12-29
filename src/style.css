@@ -3631,3 +3631,35 @@ body.notePaper :is(#panel, .sideBody) .noteForm.wide textarea {
   align-items: center;
   gap: 10px;
 }
+
+
+/* Lines with a commentary are marked only by the setting linkMarks. */
+body:not(.linkMarks) section .linked:before {
+  display: none;
+}
+body:not(.linkMarks).flow section p.linked {
+  border-bottom: 0;
+}
+/* In continuous text a frame or a bar would stand on every row of the line,
+   so the line in hand is shown by its background alone. */
+body.flow.flow section :is(.lineFocus, .flash) {
+  outline: none;
+}
+body.flow #spread .aligned {
+  box-shadow: none;
+}
+/* A commentator with nothing on this place. */
+#commentTabs button.emptyHere {
+  opacity: 0.55;
+}
+.openAsMain {
+  padding: 0 3px;
+  opacity: 0.7;
+}
+.openAsMain:hover,
+.openAsMain:focus-visible {
+  opacity: 1;
+}
+#statusOff {
+  margin-inline-start: 4px;
+}

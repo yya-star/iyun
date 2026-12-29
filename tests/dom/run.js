@@ -195,6 +195,100 @@ test("the white page for writing has a setting", async (p) => {
   ok(!p.eval("document.body.classList.contains('notePaper')"), "and off by the setting");
 });
 
+test("the status line: off at first, put away by its button, parts also from Ctrl+K", async (p) => {
+  await p.openRef("יוד קי ג-ה");
+  ok(p.$("#status").hidden, "no status line at first");
+  p.eval("setOption(OPTIONS.find(o=>o.key==='status'),true)");
+  await p.settle();
+  ok(!p.$("#status").hidden, "the setting shows it");
+  p.click("#statusOff");
+  await p.settle();
+  ok(p.$("#status").hidden && p.eval("prefs.status") === false, "its button puts it away");
+  ok(p.eval("runCommand('goToPart')"), "going to a part runs without the status line");
+  await p.settle();
+  const parts = p.$$("#panel button");
+  ok(p.eval("dialog.open") && parts.length >= 2, "the parts are listed: " + parts.length);
+  p.click(parts[1]);
+  ok(!p.eval("dialog.open"), "a press goes there and closes the list");
+});
+test("lines with a commentary are marked only by the setting", async (p) => {
+  ok(!p.eval("document.body.classList.contains('linkMarks')"), "off at first");
+  p.eval("setOption(OPTIONS.find(o=>o.key==='linkMarks'),true)");
+  ok(p.eval("document.body.classList.contains('linkMarks')"), "on by the setting");
+});
+test("commentators with nothing on the line go to the end, or are hidden", async (p) => {
+  await p.openRef("יוד קי ג-ה");
+  p.key("F7");
+  await p.settle();
+  // A line where some commentator has nothing.
+  const at = p.eval(`(()=>{const v=current();for(let i=0;i<v.ids.length;i++){const c=v.groups.map(g=>g.entries.filter(e=>e.src.includes(v.ids[i])).length);if(c.some(n=>n)&&c.some(n=>!n))return i}return -1})()`);
+  ok(at >= 0, "the sample has such a line");
+  p.eval(`current().line=${at};current().which="all";drawPane(current())`);
+  await p.settle();
+  const tabs = () => p.$$("#commentTabs button").filter((b) => b.textContent !== "הכול").map((b) => b.textContent);
+  const counts = tabs().map((t) => Number(t.split(" · ").pop()));
+  ok(counts.includes(0), "one has nothing: " + tabs());
+  ok(counts.indexOf(0) > counts.findLastIndex((n) => n > 0), "and it stands after the others: " + tabs());
+  ok(p.$("#commentTabs button.emptyHere"), "looking fainter");
+  p.eval("setOption(OPTIONS.find(o=>o.key==='emptyComments'),'hide')");
+  await p.settle();
+  ok(!tabs().some((t) => t.endsWith(" · 0")), "hidden by the setting: " + tabs());
+  p.eval("setOption(OPTIONS.find(o=>o.key==='emptyComments'),'keep')");
+  await p.settle();
+  ok(tabs().some((t) => t.endsWith(" · 0")), "and in its place by the other choice");
+});
+test("a commentator opens as the text itself, in a new tab", async (p) => {
+  await p.openRef("יוד קי ג-ה");
+  p.key("F7");
+  await p.settle();
+  const b = p.$("#glosses .openAsMain");
+  ok(b, "each commentator has the button");
+  const tabs = p.$$(".tab").length,
+    title = b.closest(".readingBook").querySelector("h4").textContent;
+  p.click(b);
+  await p.settle();
+  ok(p.$$(".tab").length === tabs + 1, "a new tab");
+  ok(p.eval("current().label").startsWith(title.split(" ")[0]), "with the commentator: " + p.eval("current().label") + " / " + title);
+});
+test("the button of the left strip writes a note on the line being read", async (p) => {
+  await p.openRef("יוד קי ג-ה");
+  ok(p.$("#railL #railNote"), "the button stands in the left strip");
+  p.click("#railNote");
+  await p.settle();
+  ok(p.$(".noteForm textarea"), "the note opens");
+  ok(p.eval("draft.base.lid") === p.eval("current().ids[0]"), "on the line at the top: " + p.eval("draft.base.label"));
+  p.eval("draft=null;dialog.open&&dialog.close();current().line=1");
+  ok(p.eval("runCommand('noteOnPart')"), "also as a command, for the bars");
+  await p.settle();
+  ok(p.eval("draft.base.lid") === p.eval("current().ids[1]"), "on the line chosen");
+  p.eval("draft=null;dialog.open&&dialog.close()");
+  p.eval("prefs.tools.push('rail-note');apply()");
+  ok(p.$("#railNote").classList.contains("off"), "and it can be put away");
+});
+test("the right button opens a menu for the words and their line", async (p) => {
+  await p.openRef("יוד קי ג-ה");
+  const line = p.$$("section p")[1],
+    choose = () => p.eval("(p=>{const s=getSelection();s.removeAllRanges();const r=document.createRange();r.selectNodeContents(p);s.addRange(r)})(document.querySelectorAll('section p')[1])"),
+    items = () => p.$$("#menu button").map((b) => b.textContent);
+  choose();
+  line.dispatchEvent(new p.w.MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 50, clientY: 50 }));
+  ok(!p.$("#menu").hidden, "a menu opens");
+  for (const want of ["העתקה עם מראה מקום", "חיפוש המילים", "הערה על המילים", "מפרשים על השורה", "הערה על השורה", "פתיחת השורה בלשונית"])
+    ok(items().some((t) => t.startsWith(want)), "with " + want + ": " + items());
+  p.click(p.$$("#menu button").find((b) => b.textContent.startsWith("מפרשים על השורה")));
+  await p.settle();
+  ok(p.eval("current().expanded") && p.eval("current().line") === 1, "the commentaries on that line");
+  choose();
+  p.eval("showActs()");
+  p.click("#actsMore");
+  ok(items().some((t) => t.startsWith("הערה על השורה")), "the bar of words has them under ״עוד״");
+  p.eval("hideMenu();hideActs()");
+  p.eval("setOption(OPTIONS.find(o=>o.key==='rightMenu'),false);acts.replaceChildren()");
+  choose();
+  line.dispatchEvent(new p.w.MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
+  ok(p.$("#menu").hidden && p.$("#acts .ink") && !p.$("#actsMore"), "without the setting the bar of words, as before");
+});
+
 test("a second reference opens in a new tab with Ctrl+Enter", async (p) => {
   await p.openRef("יוד קי ג-ה");
   p.type("#q", "בק כג:");

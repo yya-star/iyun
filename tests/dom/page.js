@@ -48,6 +48,8 @@ function ownFolder(tmp, files) {
 function fill(w) {
   const none = class { observe() {} unobserve() {} disconnect() {} };
   w.ResizeObserver = none;
+  w.Range.prototype.getClientRects ??= () => [];
+  w.Range.prototype.getBoundingClientRect ??= () => ({ top: 0, left: 0, right: 0, bottom: 0, width: 0, height: 0 });
   w.IntersectionObserver = none;
   w.structuredClone = globalThis.structuredClone;
   w.TextEncoder = globalThis.TextEncoder;

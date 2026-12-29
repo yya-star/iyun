@@ -89,6 +89,7 @@ function placeSides() {
     String(!!current()?.expanded),
   );
   id("railComments").disabled = !current();
+  id("railNote").disabled = !current();
   id("library").classList.toggle("on", viewing("books"));
   id("library").setAttribute("aria-expanded", String(viewing("books")));
   document.body.classList.toggle("strips", rail > 0);
@@ -165,6 +166,12 @@ function makeRails() {
     node("span", "מפרשים", "railName"),
   );
   id("railL").prepend(b);
+  // A note on the part being read, from the strip.
+  const n = button("", () => noteOnPart(), "pen");
+  n.id = "railNote";
+  n.setAttribute("aria-label", "הערה על הקטע הנוכחי");
+  n.append(node("span", "הערה על הקטע הנוכחי", "railTip"), node("span", "הערה", "railName"));
+  b.after(n);
   arrangeRails();
 }
 function openBooks() {

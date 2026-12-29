@@ -457,10 +457,17 @@ function drawPane(v) {
     let all = button("הכול", () => chooseTab(v, null));
     if (v.which === "all") all.className = "chosen";
     bar.append(all);
-    for (let g of list) {
-      let count = g.entries.filter(
-        (e) => v.line == null || e.src.includes(v.ids[v.line]),
-      ).length;
+    const here = (g) =>
+      g.entries.filter((e) => v.line == null || e.src.includes(v.ids[v.line])).length;
+    // A commentator with nothing on this place goes to the end, or is not shown
+    // (setting emptyComments). A chosen one always stays.
+    const mine = (g) => g.id === v.which || v.more?.includes(g.id),
+      order =
+        prefs.emptyComments === "keep"
+          ? list
+          : [...list.filter((g) => here(g)), ...list.filter((g) => !here(g) && (prefs.emptyComments !== "hide" || mine(g)))];
+    for (let g of order) {
+      let count = here(g);
       let b = button(
         shortName(g, v) + " · " + count,
         (e) => (e?.ctrlKey || prefs.multiComments ? addTab(v, g) : chooseTab(v, g)),
@@ -468,6 +475,7 @@ function drawPane(v) {
         g.title + " · Ctrl+לחיצה מוסיפה אותו לנבחרים",
       );
       if (g.id === v.which || v.more?.includes(g.id)) b.className = "chosen";
+      if (!count) b.classList.add("emptyHere");
       bar.append(b);
     }
     let target = bar.querySelector(".chosen");
@@ -538,16 +546,18 @@ async function drawGlosses(v) {
         continue;
       if (title && below.has(g.title)) {
         pane = node("div", "", "belowGroup");
-        pane.append(node("h4", visibleText(g.title)));
+        pane.append(node("h4", visibleText(g.title)), openAsMain(g, e.id));
         under.append(pane);
       } else if (title) {
+        const h = node("h4", visibleText(g.title));
         pane = reading.group(
           frag,
           g,
           $("section"),
-          node("h4", visibleText(g.title)),
+          h,
           filter ? false : (v.ids[v.line] ?? null),
         );
+        h.after(openAsMain(g, e.id));
         if (g.credit) pane.append(node("small", g.credit, "credit"));
         title = false;
       }
@@ -632,6 +642,23 @@ id("filterComments").oninput = () => {
 };
 
 
+// Opens a commentator as the text itself, in a new tab, at this comment.
+function openAsMain(g, lid) {
+  const b = button(
+    "",
+    async (e) => {
+      e?.stopPropagation();
+      const r = await call("where", { bid: g.id, lid });
+      if (r.error) return notice(r.error);
+      openRef(r.q, true);
+    },
+    "book",
+    "פתיחת " + visibleText(g.title) + " כטקסט ראשי, בלשונית חדשה",
+  );
+  b.className = "openAsMain";
+  b.setAttribute("aria-label", b.title);
+  return b;
+}
 // The place under the source for commentators chosen to stand there.
 function belowSource() {
   let box = id("belowSource");
