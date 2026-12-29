@@ -35,7 +35,11 @@ test("the catalog names every command and every setting", async (p) => {
   await p.openRef("יוד קי ג-ה");
   const names = p.eval("actions().map(a=>a[0]).filter(n=>!/^(לשונית|ממשק|צבע|הגדרה|הפעלה|כיבוי): /.test(n))");
   const keys = p.eval("OPTIONS.map(o=>o.key)");
-  const missing = [...names.filter((n) => !catalog.includes("| " + n + " |")), ...keys.filter((k) => !catalog.includes("`" + k + "`"))];
+  const ids = p.eval("COMMANDS.map(c=>c.id)");
+  const missing = [
+    ...names.filter((n) => !catalog.includes("| " + n + " |")),
+    ...[...keys, ...ids].filter((k) => !catalog.includes("`" + k + "`")),
+  ];
   ok(!missing.length, "not in docs/catalog.md: " + missing.join(", "));
 });
 
@@ -296,6 +300,33 @@ test("the legend in a side strip follows a source opened again", async (p) => {
   ok(p.eval("viewing('legend')"), "the legend is still open");
   ok(!p.$("#commentPane").hidden, "the commentaries are shown again");
 }, { rails: true });
+
+// Every command can be run by its id, without the interface, and the list of
+// all commands is built from the same list.
+test("every command runs by its id", async (p) => {
+  await p.openRef("יוד קי ג-ה");
+  const ids = p.eval("COMMANDS.map(c=>c.id)");
+  ok(new Set(ids).size === ids.length, "each id once");
+  ok(p.eval("actions().filter(a=>COMMANDS.some(c=>c.label===a[0])).length") === p.eval("commandsNow().length"), "the list of all commands holds them");
+  const failed = [];
+  for (const name of ids) {
+    if (name === "toWindow") continue;
+    const before = p.errors.length;
+    try {
+      ok(p.eval(`runCommand(${JSON.stringify(name)})`), name + " can run with a source open");
+      await p.settle();
+    } catch (e) {
+      failed.push(name + ": " + e.message);
+    }
+    if (p.errors.length > before) failed.push(name + ": " + p.errors.splice(before).join(" | "));
+    p.eval("dialog.open&&dialog.close();hideMenu()");
+    if (!p.eval("current()")) await p.openRef("יוד קי ג-ה");
+  }
+  ok(!failed.length, "no command fails:\n" + failed.join("\n"));
+  p.eval("show(-1)");
+  await p.settle();
+  ok(p.eval("runCommand('togglePane')") === false, "a command of a source does not run without one");
+});
 
 // The same for the menus in the header: each item is pressed once.
 test("every item of the header menus runs", async (p) => {

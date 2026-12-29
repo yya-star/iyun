@@ -672,47 +672,8 @@ function ownRows() {
 
 // All the actions in one list, with the settings and the open tabs.
 function actions() {
-  const v = current(),
-    list = [
-      ["פתיחת מקור חדש", () => show(-1), "Ctrl+L"],
-      ["עץ הספרים", () => toggleTree(true), "F4"],
-      ["חיפוש מילים או דיבור המתחיל", openSearch, "Ctrl+Shift+F"],
-      ["תיקיית ספרים אישיים", () => ownPlace()],
-      ["מקורות שמורים", () => records("saved")],
-      ["נפתחו לאחרונה", () => records("history")],
-      ["הדגשות", () => allPaint()],
-      ["הערות אישיות", allNotes],
-      ["ייצוא ההערות ל־Word", () => (Object.keys(prefs.notes).length ? exportForm() : notice("אין הערות"))],
-      ["סדרי לימוד", studySets],
-      ...(prefs.dailyBackups ? [["גיבויים יומיים של ההערות", dailyBackups]] : []),
-      ["פתיחה מחדש של לשונית שנסגרה", reopenTab, "Ctrl+Shift+T"],
-      ["הדף היומי", () => id("daily").click()],
-      ["הגדרות", () => settings()],
-      ["ערכות צבע ומראה", openLook],
-      ["כפתורים וסרגלים", () => settings("tools")],
-      ["מדריך וקיצורים", () => id("guide").click()],
-      ["חיבור למאגר", () => id("connect").click()],
-    ];
-  if (v)
-    list.unshift(
-      ["דף מעוצב לרושם", pageForm],
-      ["הדפסה, Word ו־PDF", pageSetup, "Ctrl+P"],
-      ["הערה אישית", () => editNote(), "Ctrl+M"],
-      ["מפרשים", togglePane, "F7"],
-      ["הפניות", openRelated, "Ctrl+E"],
-      ["על הספר ועל המחבר", () => aboutBook(v.bid)],
-      ["הצמדת הלשונית וביטולה", () => pinTab(active)],
-      ["העברת הלשונית לחלון נפרד", () => toWindow(active)],
-      ["מקרא הציונים", legend],
-      ["הסתרת הציונים והצגתם", () => setMarkers(prefs.markers === "off" ? "native" : "off"), "F9"],
-      ["ניקוד", togglePoints, "F6"],
-      ["חיפוש בטקסט", () => id("find").click(), "Ctrl+F"],
-      ["העתקה עם מראה מקום", () => id("copy").click()],
-      ["שמירת המקור", () => id("bookmark").click(), "Ctrl+D"],
-      ["מצב קריאה", () => id("full").click(), "F8"],
-      ["המקור הבא", () => id("next").click(), "Alt+PageDown"],
-      ["המקור הקודם", () => id("prev").click(), "Alt+PageUp"],
-    );
+  // The commands, from their list in commands.js.
+  const list = commandsNow().map((c) => [c.label, c.run, c.keys]);
   tabs.forEach((t, i) => {
     if (i !== active) list.push(["לשונית: " + t.data.label, () => show(i)]);
   });

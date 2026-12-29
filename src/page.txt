@@ -26,6 +26,7 @@ logic: ui/painting.js      # marked words, choosing words, the bar of actions on
 logic: ui/sides.js         # the side strips and their panes, the tree beside the text
 logic: ui/notes-export.js  # the notes as a Word document
 logic: ui/columns.js       # the source and its commentaries in two columns
+logic: ui/commands.js      # the commands in one list, by id
 logic: reading.js
 logic: look.js
 logic: shells.js
