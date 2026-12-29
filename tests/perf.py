@@ -109,20 +109,32 @@ def page_metrics(cdp):
     return {"js_heap_mb": round(m["JSHeapUsedSize"] / 2**20, 1), "elements": int(m["Nodes"])}
 
 
+def until(page, expression, seconds=60):
+    """Waits for an expression of the page. (wait_for_function would need
+    eval, which the page's security policy does not allow.)"""
+    end = time.perf_counter() + seconds
+    while not page.evaluate(expression):
+        if time.perf_counter() > end:
+            raise TimeoutError(expression)
+        time.sleep(0.01)
+
+
+result = {}
+
+
 def main():
-    out = sys.argv[sys.argv.index("--out") + 1] if "--out" in sys.argv else None
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
         tmp = Path(tmp)
         library(tmp)
         page_file = sample.page(tmp)
         engine = sample.Engine(tmp)
-        result = {"tabs": TABS, "seifim_in_a_tab": SEIFIM, "commentaries": 3}
+        result.update({"tabs": TABS, "seifim_in_a_tab": SEIFIM, "commentaries": 3})
+        errors = []
         try:
             with sync_playwright() as p:
                 browser = sample.launch(p)
                 page = browser.new_page(viewport={"width": 1280, "height": 800})
                 page.set_default_timeout(60000)
-                errors = []
                 page.on("pageerror", lambda e: errors.append(str(e)))
                 page.expose_function("bridge", engine.line)
                 page.add_init_script("window.ipc={postMessage:s=>s==='reading-saved'||window.bridge(s).then(window.receive)}")
@@ -138,10 +150,10 @@ def main():
                 for siman in range(1, TABS + 1):
                     start = time.perf_counter()
                     page.evaluate(f"openRef('יוד {hebrew(siman)}', {str(siman > 1).lower()})")
-                    page.wait_for_function(f"document.querySelectorAll('section p').length>={SEIFIM}")
+                    until(page, f"document.querySelectorAll('section p').length>={SEIFIM}")
                     page.evaluate("current().expanded||togglePane()")
                     page.wait_for_selector(".gloss")
-                    page.wait_for_function("!requests.size")
+                    until(page, "!requests.size")
                     opened.append(round((time.perf_counter() - start) * 1000))
                 assert page.locator(".tab").count() == TABS, page.locator(".tab").count()
                 time.sleep(1)
@@ -149,29 +161,35 @@ def main():
                 result["twelve_open"] = {**page_metrics(cdp), "engine_mb": round(engine_memory(engine), 1),
                                          "browser_mb": round(browser_memory(), 1)}
                 page.evaluate("flushSession&&flushSession()")
-                page.wait_for_function("!requests.size")
+                until(page, "!requests.size")
                 time.sleep(1)
                 start = time.perf_counter()
                 page.reload()
                 page.wait_for_selector("#connect.on")
-                page.wait_for_function(f"document.querySelectorAll('.tab').length>={TABS}")
-                page.wait_for_function(f"document.querySelectorAll('section p').length>={SEIFIM}")
-                page.wait_for_function("!requests.size")
+                until(page, f"document.querySelectorAll('.tab').length>={TABS}")
+                until(page, f"document.querySelectorAll('section p').length>={SEIFIM}")
+                until(page, "!requests.size")
                 result["start_with_twelve_ms"] = round((time.perf_counter() - start) * 1000)
                 time.sleep(1)
                 result["after_start"] = {**page_metrics(cdp), "engine_mb": round(engine_memory(engine), 1),
                                          "browser_mb": round(browser_memory(), 1)}
-                result["page_errors"] = errors
                 browser.close()
         finally:
+            result["page_errors"] = errors
             engine.close()
-    result["machine"] = {"memory_gb": round(psutil.virtual_memory().total / 2**30, 1),
-                         "cpus": psutil.cpu_count(), "system": sys.platform}
-    print(json.dumps(result, ensure_ascii=False, indent=1))
-    if out:
-        Path(out).write_text(json.dumps(result, ensure_ascii=False, indent=1), encoding="utf-8")
     return 1 if result["page_errors"] else 0
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    try:
+        code = main()
+    except Exception as e:
+        # What was measured before the stop is still written.
+        result["stopped"] = repr(e)[:400]
+        code = 1
+    result["machine"] = {"memory_gb": round(psutil.virtual_memory().total / 2**30, 1),
+                         "cpus": psutil.cpu_count(), "system": sys.platform}
+    print(json.dumps(result, ensure_ascii=False, indent=1))
+    if "--out" in sys.argv:
+        Path(sys.argv[sys.argv.index("--out") + 1]).write_text(json.dumps(result, ensure_ascii=False, indent=1), encoding="utf-8")
+    sys.exit(code)
