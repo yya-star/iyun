@@ -3562,3 +3562,30 @@ body[data-shell="classic"].barNames #bar .barName {
 .railSide {
   margin-top: 6px;
 }
+
+/* Writing at length in a note (setting noteRoom). */
+.noteTools {
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+.noteTools button {
+  font-size: 13px;
+}
+.noteCount,
+.noteState {
+  color: var(--muted, inherit);
+  opacity: 0.8;
+}
+.noteForm.wide textarea {
+  width: 100%;
+  min-height: 58vh;
+  padding: 14px 18px;
+  font-family: var(--font);
+  font-size: var(--size);
+  line-height: 1.7;
+  resize: vertical;
+}
+dialog.writing {
+  width: min(1100px, 94vw);
+}

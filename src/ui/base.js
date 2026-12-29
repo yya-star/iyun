@@ -112,6 +112,8 @@ let prefs = {
   oneScroll: false,
   multiComments: false,
   barNames: false,
+  noteRoom: true,
+  noteDrafts: {},
   barOrder: null,
   railSides: null,
   history: [],

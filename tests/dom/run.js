@@ -95,6 +95,50 @@ test("a note is written and kept", async (p) => {
   ok(p.$("#note.marked"), "the pencil shows that there is a note");
 });
 
+test("writing a long note: place, count, a kept draft, the wide page", async (p) => {
+  await p.openRef("יוד קי ג-ה");
+  p.key("m", { ctrlKey: true });
+  await p.settle();
+  const field = () => p.$(".noteForm textarea"),
+    tool = (label) => p.$$(".noteTools button").find((b) => b.textContent.includes(label)),
+    typeIn = (text) => {
+      field().value = text;
+      field().dispatchEvent(new p.w.Event("input", { bubbles: true }));
+    };
+  ok(p.$(".noteTools"), "the writing tools are there");
+  typeIn("קשה לי בדברי המחבר ");
+  field().setSelectionRange(field().value.length, field().value.length);
+  p.click(tool("מראה מקום"));
+  const label = p.eval("current().label");
+  ok(field().value === "קשה לי בדברי המחבר (" + label + ") ", "the place is put in: " + field().value);
+  ok(/^\d+ מילים$/.test(p.$(".noteCount").textContent), "the words are counted: " + p.$(".noteCount").textContent);
+  await p.wait(1800);
+  await p.settle();
+  const kept = p.eval("JSON.stringify(Object.values(prefs.noteDrafts).map(d=>d.text))");
+  ok(kept === JSON.stringify([field().value]), "the draft is kept while writing: " + kept);
+  ok(p.$(".noteState").textContent.includes("נשמרה"), "and it says so");
+  const text = field().value;
+  p.eval("draft=null;dialog.open&&dialog.close()");
+  p.key("m", { ctrlKey: true });
+  await p.settle();
+  ok(field().value === text, "the draft comes back with its note");
+  ok(p.$(".noteState").textContent.includes("חזרה"), "and it says that it came back");
+  p.click(tool("כתיבה רחבה"));
+  await p.settle();
+  ok(p.$("dialog.writing .noteForm.wide textarea"), "the wide page is open");
+  ok(field().value === text, "with the same text");
+  typeIn(text + "\nותירוץ.");
+  p.click(".noteForm .primary");
+  await p.settle();
+  ok(p.eval("Object.values(prefs.notes).some(n=>n.text.endsWith('ותירוץ.'))"), "the note is saved");
+  ok(p.eval("Object.keys(prefs.noteDrafts).length") === 0, "and its draft is gone");
+  ok(!p.eval("dialog.classList.contains('writing')"), "the wide page is closed");
+  p.eval("prefs.noteRoom=false");
+  p.key("m", { ctrlKey: true });
+  await p.settle();
+  ok(field() && !p.$(".noteTools"), "without the setting the note is as before");
+});
+
 test("a second reference opens in a new tab with Ctrl+Enter", async (p) => {
   await p.openRef("יוד קי ג-ה");
   p.type("#q", "בק כג:");

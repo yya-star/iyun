@@ -22,6 +22,17 @@ function allNotes() {
   );
   if (prefs.dailyBackups) tools.append(button("גיבויים יומיים", dailyBackups));
   panel.append(tools);
+  const kept = Object.entries(prefs.noteDrafts || {}).filter(([key]) => key !== draft?.key);
+  if (prefs.noteRoom && kept.length) {
+    panel.append(node("h4", "טיוטות שלא נשמרו"));
+    for (const [key, d] of kept) {
+      const b = button(d.base.label, () => write({ key, base: { ...d.base }, text: d.text }), "pen", "המשך הכתיבה");
+      b.className = "entry noteDraft";
+      const item = node("div", "", "sift");
+      item.append(b, node("p", d.text.slice(0, 160), "noteBody"));
+      panel.append(item);
+    }
+  }
   if (!list.length) {
     panel.append(
       node(
@@ -191,6 +202,12 @@ async function write(next) {
     if (!(await saveDraft())) return;
   if (draft?.key !== next.key || !dirty()) {
     next.original = prefs.notes[next.key]?.text;
+    // A draft that was kept and never saved comes back.
+    const kept = prefs.noteRoom && prefs.noteDrafts?.[next.key];
+    if (kept && kept.text.trim() !== (next.original || "")) {
+      next.text = kept.text;
+      next.restored = kept.at;
+    }
     draft = next;
   }
   if (railsOn()) allNotes();
@@ -200,8 +217,8 @@ async function write(next) {
   }
   (railsOn() ? sides.left.body : panel).querySelector("textarea")?.focus();
 }
-function noteForm() {
-  const form = node("div", "", "noteForm"),
+function noteForm(wide = false) {
+  const form = node("div", "", "noteForm" + (wide ? " wide" : "")),
     area = node("textarea"),
     old = !!prefs.notes[draft.key],
     row = node("div", "", "row"),
@@ -211,11 +228,15 @@ function noteForm() {
         ? "Ctrl+Enter שומר. ההערה נשמרת במחשב זה."
         : "ההערה נשמרת במחשב זה. סימון מילים לפני פתיחת ההערה משייך אותה אליהן, ולחיצה על שורה משייכת אותה לשורה.",
     );
-  area.maxLength = 4000;
+  area.maxLength = prefs.noteRoom ? 20000 : 4000;
   area.value = draft.text;
   area.placeholder = "שאלה לחזרה או הערה על הקטע…";
   area.setAttribute("aria-label", "תוכן ההערה");
-  area.oninput = () => (draft.text = area.value);
+  area.oninput = () => {
+    draft.text = area.value;
+    tools?.count();
+    tools?.keep();
+  };
   const done = async () => {
     const had = draft.text.trim(),
       error = await saveDraft(true);
@@ -239,6 +260,7 @@ function noteForm() {
   row.append(
     commit,
     button("ביטול", () => {
+      if (draft) dropDraft(draft.key);
       draft = null;
       if (dialog.open) dialog.close();
       if (viewing("notes")) allNotes();
@@ -255,8 +277,87 @@ function noteForm() {
     );
   form.append(node("strong", draft.base.label));
   if (draft.base.words) form.append(node("p", draft.base.words, "noteWords"));
-  form.append(area, warning, row);
+  const tools = prefs.noteRoom ? writingTools(area, wide) : null;
+  form.append(area);
+  if (tools) form.append(tools.row);
+  form.append(warning, row);
   return form;
+}
+// For writing at length (setting noteRoom): a wide page, the place of the open
+// source and the marked words put in with a press, a count of the words, and a
+// draft that is kept on the computer while writing, until it is saved or
+// given up. A draft left when the program closed comes back with its note.
+let keepTimer = 0;
+function writingTools(area, wide) {
+  const row = node("div", "", "row noteTools"),
+    count = node("small", "", "noteCount"),
+    state = node("small", draft.restored ? "הטיוטה שלא נשמרה חזרה" : "", "noteState"),
+    put = (text) => {
+      area.focus();
+      area.setRangeText(text, area.selectionStart, area.selectionEnd, "end");
+      area.dispatchEvent(new Event("input"));
+    };
+  if (!wide) row.append(button("כתיבה רחבה", () => noteRoom(), "expand", "דף גדול לכתיבת חידוש"));
+  row.append(
+    button("מראה מקום", () => current() && put("(" + current().label + ") "), "book", "הוספת מקומו של המקור הפתוח"),
+  );
+  if (draft.base.words) row.append(button("ציטוט", () => put("״" + draft.base.words + "״ "), "copy", "הוספת המילים המסומנות"));
+  row.append(node("span", "", "grow"), state, count);
+  const tools = {
+    row,
+    count: () => {
+      const n = area.value.trim().split(/\s+/).filter(Boolean).length;
+      count.textContent = n === 1 ? "מילה אחת" : n + " מילים";
+    },
+    keep: () => {
+      clearTimeout(keepTimer);
+      const editing = draft;
+      keepTimer = setTimeout(async () => {
+        if (draft !== editing) return;
+        const r = await keepDraft(editing);
+        if (!r.error && draft === editing)
+          state.textContent = "הטיוטה נשמרה במחשב " + new Date().toTimeString().slice(0, 5);
+      }, 1500);
+    },
+  };
+  tools.count();
+  return tools;
+}
+function noteRoom() {
+  if (!draft) return;
+  modal(draft.base.label, true);
+  dialog.classList.add("writing");
+  panel.append(noteForm(true));
+  const area = panel.querySelector("textarea");
+  area.focus();
+  area.setSelectionRange(area.value.length, area.value.length);
+  dialog.addEventListener(
+    "close",
+    () => {
+      dialog.classList.remove("writing");
+      if (viewing("notes")) allNotes();
+    },
+    { once: true },
+  );
+}
+function keepDraft(editing) {
+  const text = editing.text;
+  return persist(() => {
+    const drafts = { ...(prefs.noteDrafts || {}) };
+    if (text.trim() && text.trim() !== (prefs.notes[editing.key]?.text || ""))
+      drafts[editing.key] = { text, at: new Date().toISOString(), base: editing.base };
+    else delete drafts[editing.key];
+    return { noteDrafts: drafts };
+  });
+}
+function dropDraft(key) {
+  clearTimeout(keepTimer);
+  if (!prefs.noteDrafts?.[key]) return;
+  persist(() => {
+    const drafts = { ...prefs.noteDrafts };
+    delete drafts[key];
+    return { noteDrafts: drafts };
+  });
 }
 // Returns true, or with `explain` the reason that it was not saved.
 async function saveDraft(explain = false) {
@@ -280,6 +381,7 @@ async function saveDraft(explain = false) {
     return explain ? r.error : false;
   }
   editing.original = prefs.notes[key]?.text;
+  dropDraft(key);
   if (draft !== editing || editing.text.trim() !== text)
     return explain ? "הטקסט השתנה תוך כדי שמירה, יש לשמור שוב" : false;
   draft = null;
