@@ -1,9 +1,30 @@
 # The files the window's page is built from, in this order.
 # Read by build.rs and by the tests, so that both have the same page.
 # style: goes in place of /*STYLE*/ in ui.html, logic: in place of /*LOGIC*/.
+# What follows # on a line is a remark.
 style: style.css
 style: shells.css
-logic: ui.js
+logic: ui/base.js          # icons, elements, requests to the engine, notices, saving the settings
+logic: ui/reader.js        # the look of the page, connecting a library, opening and showing a source, finding in the text, copying
+logic: ui/keys.js          # the keyboard
+logic: ui/start.js         # what happens when the program opens
+logic: ui/menus.js         # the menus: library, tabs, view
+logic: ui/notes.js         # personal notes: the list, the form, saving
+logic: ui/commentaries.js  # the commentaries pane: choosing, ordering, drawing
+logic: ui/tree.js          # the table of contents of a book, and the parallel pane
+logic: ui/marks.js         # vowels, redrawing, the commentators' marks and their legend
+logic: ui/peek.js          # quoted sources, peeking at a comment, links in the text
+logic: ui/study.js         # the two study sides of Tur and Shulchan Aruch, parallel seifim
+logic: ui/line-notes.js    # notes tied to a line, backup and restore of notes to a file
+logic: ui/library.js       # the whole library by branches, cross references
+logic: ui/search.js        # word search and its results, moving between results while reading
+logic: ui/moving.js        # books of the user's own, a commentary beside its base, moving between passages
+logic: ui/study-sets.js    # study sets: the open tabs under a name
+logic: ui/print.js         # printing, Word and PDF
+logic: ui/session.js       # back and forward, the tabs of last time, another window, the daily daf
+logic: ui/painting.js      # marked words, choosing words, the bar of actions on them
+logic: ui/sides.js         # the side strips and their panes, the tree beside the text
+logic: ui/notes-export.js  # the notes as a Word document
 logic: reading.js
 logic: look.js
 logic: shells.js

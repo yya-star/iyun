@@ -20,8 +20,8 @@ fn page() {
     };
     let (mut style, mut logic) = (String::new(), String::new());
     for line in read("page.txt").lines() {
-        let line = line.trim();
-        if line.is_empty() || line.starts_with('#') {
+        let line = line.split('#').next().unwrap_or("").trim();
+        if line.is_empty() {
             continue;
         }
         match line.split_once(':').map(|(k, v)| (k.trim(), v.trim())) {
