@@ -48,6 +48,8 @@ function fill(w) {
   w.ResizeObserver = none;
   w.IntersectionObserver = none;
   w.structuredClone = globalThis.structuredClone;
+  w.TextEncoder = globalThis.TextEncoder;
+  w.TextDecoder = globalThis.TextDecoder;
   w.matchMedia = (q) => ({ matches: false, media: q, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} });
   w.CSS = w.CSS || { escape: (s) => String(s).replace(/[^\w-]/g, (c) => "\\" + c), supports: () => false };
   w.scrollTo = w.scrollBy = () => {};

@@ -47,6 +47,13 @@ for (let a = -74; a <= 74; a += 7.4)
     "beforeend",
     '<path d="M130 16V6" transform="rotate(' + a + ' 130 57)"/>',
   );
+// The date on this computer, as 2026-12-29, for the backup of the day.
+function localDay() {
+  const d = new Date();
+  return [d.getFullYear(), d.getMonth() + 1, d.getDate()]
+    .map((n) => String(n).padStart(2, "0"))
+    .join("-");
+}
 function node(tag, text, cls) {
   let n = document.createElement(tag);
   n.textContent = text || "";
@@ -97,6 +104,7 @@ let prefs = {
   keep: true,
   ownSearch: true,
   pdfText: true,
+  dailyBackups: true,
   history: [],
   saved: [],
   sets: [],
@@ -189,7 +197,7 @@ function persist(update = () => ({})) {
           "הנתונים השתנו בחלון אחר. יש להעתיק את הטיוטה ולטעון מחדש לפני השמירה.",
       };
     const snapshot = { ...prefs, ...patch };
-    const r = await call("save", { prefs: snapshot });
+    const r = await call("save", { prefs: snapshot, today: localDay() });
     if (!r.error) {
       Object.assign(prefs, patch);
       if (r.merged) {

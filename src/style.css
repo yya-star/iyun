@@ -3376,3 +3376,9 @@ body:has(#walk:not([hidden])) #toast {
 
 /* A remark beside the name of a book in the tree, such as a scanned PDF. */
 .bookNote{color:var(--muted);font-size:.8em;font-weight:normal}
+
+/* The daily backups of the notes. */
+.dayBackup{border-bottom:1px solid var(--line);padding:.5em 0}
+.dayBackup summary{cursor:pointer;color:var(--muted)}
+.dayNote{display:flex;flex-direction:column;padding:.25em .8em}
+.dayNote small{color:var(--muted)}

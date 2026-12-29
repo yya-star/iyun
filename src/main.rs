@@ -174,13 +174,22 @@ impl App {
                     json!({"prefs":prefs,"commentators":marks::table(),"open":asked_to_open()}),
                 );
             }
+            // The daily backups of the notes, and one of them to restore.
+            Some("days") => {
+                return Ok(storage::list_days(&config().with_file_name("preferences.json")));
+            }
+            Some("day") => {
+                let file = config().with_file_name("preferences.json");
+                return Ok(json!({"data":storage::read_day(&file, msg["day"].as_str().unwrap_or(""))?}));
+            }
             Some("recover") => {
                 let file = config().with_file_name("preferences.json");
                 return Ok(json!({"prefs":self.store.recover(&file)?}));
             }
             Some("save") => {
                 let file = config().with_file_name("preferences.json");
-                let result = self.store.save(&file, &msg["prefs"])?;
+                let today = msg["today"].as_str().unwrap_or("");
+                let result = self.store.save(&file, &msg["prefs"], today)?;
                 let keep = msg["prefs"]["place"] != false;
                 PDF_TEXT.store(msg["prefs"]["pdfText"] != false, Relaxed);
                 if KEEP.swap(keep, Relaxed) && !keep {

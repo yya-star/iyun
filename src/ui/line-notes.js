@@ -81,15 +81,19 @@ async function exportNotes() {
 async function importNotes() {
   let r = await call("import");
   if (r.cancel) return;
-  let data = r.data;
+  await mergeBackup(r.data, r.error);
+}
+// A backup, from a file or of a day, joins what is here: nothing already
+// written here is replaced or erased.
+async function mergeBackup(data, error) {
   if (
-    r.error ||
+    error ||
     data?.iyun !== 1 ||
     !data.notes ||
     typeof data.notes !== "object" ||
     Array.isArray(data.notes)
   ) {
-    notice(r.error || "זה אינו קובץ גיבוי של עיון");
+    notice(error || "זה אינו קובץ גיבוי של עיון");
     return;
   }
   await writes;
@@ -237,3 +241,51 @@ async function importNotes() {
   );
 }
 
+
+// The daily backups: what each holds, and a way to bring it back. Bringing
+// back joins the backup to what is here, as a backup from a file does.
+async function dailyBackups() {
+  modal("גיבויים יומיים של ההערות");
+  const alive = guard(panel);
+  panel.append(node("p", "לפני השינוי הראשון בכל יום נשמר מה שהיה עד אז. 14 הגיבויים האחרונים נשמרים בתיקייה backups שבתיקיית הנתונים."));
+  const r = await call("days");
+  if (!alive()) return;
+  if (r.error) return panel.append(node("p", r.error));
+  if (!r.days?.length) return panel.append(node("p", "עדיין אין גיבויים יומיים. הראשון נשמר עם השינוי הראשון בהערות ביום אחר."));
+  const date = (day) => day.split("-").reverse().map(Number).join(".");
+  const count = (n, one, many) => (n === 1 ? one : n + " " + many);
+  for (const d of r.days) {
+    const box = node("div", "", "dayBackup");
+    box.dataset.day = d.day;
+    const head = node("div", "", "row");
+    head.append(node("strong", "מצב בתחילת יום " + date(d.day), "grow"));
+    if (d.damaged) {
+      box.append(head, node("small", "קובץ הגיבוי פגום ואינו ניתן לשחזור"));
+      panel.append(box);
+      continue;
+    }
+    head.append(
+      button("שחזור", async () => {
+        const one = await call("day", { day: d.day });
+        if (one.error) return notice(one.error);
+        await mergeBackup(one.data);
+      }),
+    );
+    const parts = [
+      count(d.notes, "הערה אחת", "הערות"),
+      d.paint && count(d.paint, "הדגשה אחת", "הדגשות"),
+      d.saved && count(d.saved, "מקור שמור אחד", "מקורות שמורים"),
+      d.sets && count(d.sets, "סדר לימוד אחד", "סדרי לימוד"),
+      d.searches && count(d.searches, "חיפוש שמור אחד", "חיפושים שמורים"),
+    ].filter(Boolean);
+    const list = node("details");
+    list.append(node("summary", parts.join(" · ")));
+    for (const n of d.list || []) {
+      const item = node("div", "", "dayNote");
+      item.append(node("small", n.label), node("span", n.text));
+      list.append(item);
+    }
+    box.append(head, list);
+    panel.append(box);
+  }
+}

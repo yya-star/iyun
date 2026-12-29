@@ -20,6 +20,7 @@ function allNotes() {
     button("גיבוי לקובץ", exportNotes),
     button("שחזור מגיבוי", importNotes),
   );
+  if (prefs.dailyBackups) tools.append(button("גיבויים יומיים", dailyBackups));
   panel.append(tools);
   if (!list.length) {
     panel.append(

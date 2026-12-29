@@ -142,6 +142,47 @@ test("the setting turns the reading of PDF files off", async (p) => {
   ok(!box.querySelectorAll(".entry").length, "nothing is found in PDF files");
 }, { files: pdfs });
 
+// Each day the notes are kept as they were before the first change of that
+// day. The list shows what each backup holds, and bringing one back joins it
+// to the notes that are here.
+test("daily backups of the notes are listed and restored", async (p) => {
+  await p.openRef("יוד קי ג-ה");
+  const write = async (text) => {
+    p.eval("dialog.open&&dialog.close()");
+    p.key("m", { ctrlKey: true });
+    await p.settle();
+    const field = p.$(".noteForm textarea");
+    field.value = text;
+    field.dispatchEvent(new p.w.Event("input", { bubbles: true }));
+    p.click(".noteForm .primary");
+    await p.settle();
+  };
+  p.eval("localDay=()=>'2026-01-01'");
+  await write("הערה של אתמול");
+  p.eval("localDay=()=>'2026-01-02'");
+  await write("הערה של היום");
+  ok(p.eval("Object.values(prefs.notes)[0].text") === "הערה של היום", "the note was changed");
+  p.eval("allNotes()");
+  await p.settle();
+  const days = p.$$("button").find((b) => b.textContent.includes("גיבויים יומיים"));
+  ok(days, "the notes have a button for the daily backups");
+  p.click(days);
+  await p.settle();
+  const box = p.$('.dayBackup[data-day="2026-01-02"]');
+  ok(box, "the backup of the day is listed");
+  ok(box.textContent.includes("הערה של אתמול"), "it shows the note as it was");
+  ok(box.textContent.includes("2.1.2026"), "it is named by its day");
+  p.click([...box.querySelectorAll("button")].find((b) => b.textContent.includes("שחזור")));
+  await p.settle();
+  const text = p.eval("Object.values(prefs.notes)[0].text");
+  ok(text.includes("הערה של היום") && text.includes("הערה של אתמול"), "both texts are kept: " + text);
+});
+test("the setting hides the daily backups", async (p) => {
+  p.eval("prefs.dailyBackups=false;allNotes()");
+  await p.settle();
+  ok(!p.$$("button").some((b) => b.textContent.includes("גיבויים יומיים")), "no button");
+});
+
 // Every command that the list of all commands (Ctrl+K) offers runs without an
 // error, with a source open, with the side strips (as most people have them)
 // and without them. A command may open a dialog or a pane; it is closed again

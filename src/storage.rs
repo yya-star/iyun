@@ -15,6 +15,95 @@ const CONFLICT: &str =
 pub struct Store {
     base: Option<Value>,
 }
+/// The user's own work, which the daily backups keep: as in a backup to a file.
+const WORK: [&str; 5] = ["notes", "saved", "sets", "paint", "searches"];
+/// How many daily backups are kept.
+pub const DAYS: usize = 14;
+/// The folder of the daily backups, beside the settings.
+fn days_dir(file: &Path) -> std::path::PathBuf {
+    file.with_file_name("backups")
+}
+fn is_day(day: &str) -> bool {
+    day.len() == 10
+        && day
+            .bytes()
+            .enumerate()
+            .all(|(i, c)| if i == 4 || i == 7 { c == b'-' } else { c.is_ascii_digit() })
+}
+/// Before the first change of a day to the user's work, what there was until
+/// then is kept under the name of the day. Only the newest backups are kept.
+fn daily(file: &Path, current: &Value, today: &str) -> Result<()> {
+    if !is_day(today) {
+        return Ok(());
+    }
+    let mut work = json!({"iyun":1});
+    let mut any = false;
+    for k in WORK {
+        let v = current.get(k).cloned().unwrap_or(json!(null));
+        any |= v.as_object().is_some_and(|o| !o.is_empty()) || v.as_array().is_some_and(|a| !a.is_empty());
+        work[k] = v;
+    }
+    let dir = days_dir(file);
+    let path = dir.join(format!("notes-{today}.json"));
+    if !any || path.exists() {
+        return Ok(());
+    }
+    fs::create_dir_all(&dir)?;
+    replace(&path, &serde_json::to_vec(&work)?)?;
+    let mut all = days(file);
+    all.reverse();
+    for (day, old) in all.into_iter().skip(DAYS) {
+        let _ = (day, fs::remove_file(old));
+    }
+    Ok(())
+}
+/// The daily backups, from the oldest: the day, and the file.
+fn days(file: &Path) -> Vec<(String, std::path::PathBuf)> {
+    let mut out = fs::read_dir(days_dir(file))
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter_map(|e| {
+            let name = e.file_name().to_string_lossy().into_owned();
+            let day = name.strip_prefix("notes-")?.strip_suffix(".json")?.to_string();
+            is_day(&day).then(|| (day, e.path()))
+        })
+        .collect::<Vec<_>>();
+    out.sort();
+    out
+}
+/// What each daily backup holds, from the newest: how many of each thing, and
+/// the beginnings of some of its notes.
+pub fn list_days(file: &Path) -> Value {
+    let mut out = vec![];
+    for (day, path) in days(file).into_iter().rev() {
+        let Ok(v) = fs::read(&path).map_err(|_| ()).and_then(|b| serde_json::from_slice::<Value>(&b).map_err(|_| ())) else {
+            out.push(json!({"day":day,"damaged":true}));
+            continue;
+        };
+        let count = |k: &str| {
+            v[k].as_object().map(|o| o.len()).or_else(|| v[k].as_array().map(Vec::len)).unwrap_or(0)
+        };
+        let notes = v["notes"]
+            .as_object()
+            .map(|o| {
+                o.values()
+                    .filter_map(|n| Some(json!({"label":n["label"].as_str()?, "text":n["text"].as_str()?.chars().take(160).collect::<String>()})))
+                    .collect::<Vec<_>>()
+            })
+            .unwrap_or_default();
+        out.push(json!({"day":day,"notes":count("notes"),"paint":count("paint"),"saved":count("saved"),"sets":count("sets"),"searches":count("searches"),"list":notes}));
+    }
+    json!({ "days": out })
+}
+/// One daily backup, as a backup to a file is read.
+pub fn read_day(file: &Path, day: &str) -> Result<Value> {
+    if !is_day(day) {
+        return Err("בקשה לא תקינה".into());
+    }
+    let bytes = fs::read(days_dir(file).join(format!("notes-{day}.json"))).map_err(|_| "הגיבוי הזה אינו קיים עוד")?;
+    serde_json::from_slice(&bytes).map_err(|_| "קובץ הגיבוי פגום".into())
+}
 fn validate(v: &Value) -> Result<()> {
     if !v.is_object()
         || v.get("notes").is_some_and(|v| {
@@ -118,7 +207,8 @@ impl Store {
         self.base = Some(data.clone());
         Ok(Some(data))
     }
-    pub fn save(&mut self, file: &Path, prefs: &Value) -> Result<Value> {
+    /// `today` is the date of the user's computer, as 2026-12-29.
+    pub fn save(&mut self, file: &Path, prefs: &Value, today: &str) -> Result<Value> {
         validate(prefs)?;
         let base = self.base.as_ref().ok_or("יש לטעון את הנתונים לפני שמירה")?;
         fs::create_dir_all(file.parent().unwrap())?;
@@ -154,6 +244,10 @@ impl Store {
                     }
                 }
                 replace(&kept, &serde_json::to_vec(&backup)?)?
+            }
+            if file.exists() && own {
+                // A backup that can not be written must not stop the saving.
+                let _ = daily(file, &current, today);
             }
             replace(file, &bytes)?;
         }
@@ -191,14 +285,14 @@ mod tests {
         let (mut a, mut b) = (Store::default(), Store::default());
         a.load(&file, false)?;
         b.load(&file, false)?;
-        a.save(&file, &json!({"notes":{"x":{"text":"a"}}}))?;
-        b.save(&file, &json!({"notes":{"y":{"text":"b"}}}))?;
+        a.save(&file, &json!({"notes":{"x":{"text":"a"}}}), "")?;
+        b.save(&file, &json!({"notes":{"y":{"text":"b"}}}), "")?;
         assert_eq!(
             read(&file)?["notes"],
             json!({"x":{"text":"a"},"y":{"text":"b"}})
         );
-        b.save(&file, &json!({"notes":{"x":{"text":"c"},"y":{"text":"b"}}}))?;
-        assert!(a.save(&file, &json!({"notes":{"x":{"text":"d"}}})).is_err());
+        b.save(&file, &json!({"notes":{"x":{"text":"c"},"y":{"text":"b"}}}), "")?;
+        assert!(a.save(&file, &json!({"notes":{"x":{"text":"d"}}}), "").is_err());
         assert_eq!(read(&file)?["notes"]["x"]["text"], "c");
         assert_eq!(
             read(&file.with_extension("bak"))?["notes"]["x"]["text"],
@@ -206,7 +300,7 @@ mod tests {
         );
         fs::write(&file, b"{")?;
         assert!(b.load(&file, false).is_err());
-        assert!(b.save(&file, &json!({})).is_err());
+        assert!(b.save(&file, &json!({}), "").is_err());
         assert_eq!(fs::read(&file)?, b"{");
         // The damaged file is kept, and the backup takes its place.
         assert_eq!(b.recover(&file)?["notes"]["x"]["text"], "a");
@@ -214,10 +308,10 @@ mod tests {
         // Reading on does not push an erased note out of the backup.
         let mut now = read(&file)?;
         now["notes"] = json!({});
-        b.save(&file, &now)?;
+        b.save(&file, &now, "")?;
         for y in 1..4 {
             now["last"] = json!({"y":y});
-            b.save(&file, &now)?;
+            b.save(&file, &now, "")?;
         }
         assert_eq!(
             read(&file.with_extension("bak"))?["notes"]["x"]["text"],
@@ -251,7 +345,7 @@ mod concurrency {
                     barrier.wait();
                     let mut v = json!({"notes":{}});
                     v["notes"][n.to_string()] = json!({"text":format!("note {n}")});
-                    store.save(&path, &v).unwrap();
+                    store.save(&path, &v, "").unwrap();
                 })
             })
             .collect::<Vec<_>>();
@@ -260,6 +354,47 @@ mod concurrency {
         }
         assert_eq!(read(&path).unwrap()["notes"].as_object().unwrap().len(), 4);
         fs::remove_dir_all(dir).unwrap();
+    }
+    #[test]
+    fn a_backup_for_each_day() -> Result<()> {
+        let dir = std::env::temp_dir().join(format!("iyun-days-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir)?;
+        let file = dir.join("preferences.json");
+        let mut s = Store::default();
+        s.load(&file, false)?;
+        // No backup of nothing, and none for a change of reading alone.
+        s.save(&file, &json!({"notes":{"a":{"text":"first","label":"שם · א"}}}), "2026-01-01")?;
+        assert!(days(&file).is_empty());
+        let mut now = read(&file)?;
+        now["last"] = json!({"y":3});
+        s.save(&file, &now, "2026-01-02")?;
+        assert!(days(&file).is_empty());
+        // The first change of a day keeps what there was before it.
+        now["notes"]["b"] = json!({"text":"second","label":"שם · ב"});
+        s.save(&file, &now, "2026-01-02")?;
+        now["notes"]["c"] = json!({"text":"third","label":"שם · ג"});
+        s.save(&file, &now, "2026-01-02")?;
+        let kept = read_day(&file, "2026-01-02")?;
+        assert_eq!(kept["notes"].as_object().unwrap().len(), 1);
+        assert_eq!(kept["iyun"], 1);
+        let list = list_days(&file);
+        assert_eq!(list["days"][0]["day"], "2026-01-02");
+        assert_eq!(list["days"][0]["notes"], 1);
+        assert_eq!(list["days"][0]["list"][0]["text"], "first");
+        // Only the newest are kept.
+        for d in 3..=20 {
+            now["notes"]["d"] = json!({"text":format!("day {d}")});
+            s.save(&file, &now, &format!("2026-01-{d:02}"))?;
+        }
+        let all = days(&file);
+        assert_eq!(all.len(), DAYS);
+        assert_eq!(all.last().unwrap().0, "2026-01-20");
+        assert_eq!(all[0].0, format!("2026-01-{:02}", 20 - DAYS + 1));
+        assert!(read_day(&file, "2026-01-02").is_err());
+        assert!(read_day(&file, "../preferences").is_err());
+        fs::remove_dir_all(dir)?;
+        Ok(())
     }
     #[test]
     fn concurrent_delete_cannot_erase_an_edit() {
