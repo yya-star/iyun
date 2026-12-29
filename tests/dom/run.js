@@ -341,6 +341,29 @@ test("every command runs by its id", async (p) => {
   ok(p.eval("runCommand('togglePane')") === false, "a command of a source does not run without one");
 });
 
+// The key shown beside a command in the list of all commands is the key that
+// runs it: each bound command is run by pressing its key.
+test("the key of each command runs that command", async (p) => {
+  await p.openRef("יוד קי ג-ה");
+  const bound = p.eval("COMMANDS.filter(c=>c.bound).map(c=>[c.id,c.keys])");
+  ok(bound.length >= 10, "the commands have their keys");
+  const wrong = [];
+  for (const [name, keys] of bound) {
+    p.eval(`window.ran=null;COMMANDS.find(c=>c.id==='${name}').realRun??=COMMANDS.find(c=>c.id==='${name}').run;COMMANDS.find(c=>c.id==='${name}').run=()=>window.ran='${name}'`);
+    const parts = keys.split("+"),
+      key = parts.pop();
+    p.$("article").focus?.();
+    p.d.body.dispatchEvent(new p.w.KeyboardEvent("keydown", {
+      key, code: key.length === 1 ? "Key" + key.toUpperCase() : key,
+      ctrlKey: parts.includes("Ctrl"), shiftKey: parts.includes("Shift"), altKey: parts.includes("Alt"),
+      bubbles: true, cancelable: true,
+    }));
+    if (p.eval("window.ran") !== name) wrong.push(keys + " → " + p.eval("window.ran") + " instead of " + name);
+    p.eval(`COMMANDS.find(c=>c.id==='${name}').run=COMMANDS.find(c=>c.id==='${name}').realRun`);
+  }
+  ok(!wrong.length, wrong.join(", "));
+});
+
 // The same for the menus in the header: each item is pressed once.
 test("every item of the header menus runs", async (p) => {
   await p.openRef("יוד קי ג-ה");

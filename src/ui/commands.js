@@ -3,31 +3,32 @@
 // all commands (Ctrl+K) is built from here, and each command can be run by its
 // id without the interface: runCommand("togglePane"). The tests run every
 // one of them this way, and docs/catalog.md names each by its id.
-// The menus and the keyboard still have lists of their own; bringing them
-// here is the next step (see docs/status.md).
+// A command marked `bound` runs by its key from here (keys.js asks
+// keyCommand). The keys of the others, and the menus, still have code of
+// their own (see docs/status.md).
 const COMMANDS = [
   // With a source open.
   { id: "pageForm", label: "דף מעוצב לרושם", source: true, run: () => pageForm() },
-  { id: "pageSetup", label: "הדפסה, Word ו־PDF", keys: "Ctrl+P", source: true, run: () => pageSetup() },
-  { id: "editNote", label: "הערה אישית", keys: "Ctrl+M", source: true, run: () => editNote() },
-  { id: "togglePane", label: "מפרשים", keys: "F7", source: true, run: () => togglePane() },
-  { id: "openRelated", label: "הפניות", keys: "Ctrl+E", source: true, run: () => openRelated() },
+  { id: "pageSetup", bound: true, label: "הדפסה, Word ו־PDF", keys: "Ctrl+P", source: true, run: () => pageSetup() },
+  { id: "editNote", bound: true, label: "הערה אישית", keys: "Ctrl+M", source: true, run: () => editNote() },
+  { id: "togglePane", bound: true, label: "מפרשים", keys: "F7", source: true, run: () => togglePane() },
+  { id: "openRelated", bound: true, label: "הפניות", keys: "Ctrl+E", source: true, run: () => openRelated() },
   { id: "aboutBook", label: "על הספר ועל המחבר", source: true, run: () => aboutBook(current().bid) },
   { id: "pinTab", label: "הצמדת הלשונית וביטולה", source: true, run: () => pinTab(active) },
   { id: "toWindow", label: "העברת הלשונית לחלון נפרד", source: true, run: () => toWindow(active) },
   { id: "legend", label: "מקרא הציונים", source: true, run: () => legend() },
-  { id: "markers", label: "הסתרת הציונים והצגתם", keys: "F9", source: true, run: () => setMarkers(prefs.markers === "off" ? "native" : "off") },
-  { id: "togglePoints", label: "ניקוד", keys: "F6", source: true, run: () => togglePoints() },
-  { id: "find", label: "חיפוש בטקסט", keys: "Ctrl+F", source: true, run: () => id("find").click() },
+  { id: "markers", bound: true, label: "הסתרת הציונים והצגתם", keys: "F9", source: true, run: () => setMarkers(prefs.markers === "off" ? "native" : "off") },
+  { id: "togglePoints", bound: true, label: "ניקוד", keys: "F6", source: true, run: () => togglePoints() },
+  { id: "find", bound: true, label: "חיפוש בטקסט", keys: "Ctrl+F", source: true, run: () => id("find").click() },
   { id: "copy", label: "העתקה עם מראה מקום", source: true, run: () => id("copy").click() },
-  { id: "bookmark", label: "שמירת המקור", keys: "Ctrl+D", source: true, run: () => id("bookmark").click() },
-  { id: "full", label: "מצב קריאה", keys: "F8", source: true, run: () => id("full").click() },
-  { id: "next", label: "המקור הבא", keys: "Alt+PageDown", source: true, run: () => id("next").click() },
-  { id: "prev", label: "המקור הקודם", keys: "Alt+PageUp", source: true, run: () => id("prev").click() },
+  { id: "bookmark", bound: true, label: "שמירת המקור", keys: "Ctrl+D", source: true, run: () => id("bookmark").click() },
+  { id: "full", bound: true, label: "מצב קריאה", keys: "F8", source: true, run: () => id("full").click() },
+  { id: "next", bound: true, label: "המקור הבא", keys: "Alt+PageDown", source: true, run: () => id("next").click() },
+  { id: "prev", bound: true, label: "המקור הקודם", keys: "Alt+PageUp", source: true, run: () => id("prev").click() },
   // At any time.
   { id: "home", label: "פתיחת מקור חדש", keys: "Ctrl+L", run: () => show(-1) },
   { id: "tree", label: "עץ הספרים", keys: "F4", run: () => toggleTree(true) },
-  { id: "openSearch", label: "חיפוש מילים או דיבור המתחיל", keys: "Ctrl+Shift+F", run: () => openSearch() },
+  { id: "openSearch", bound: true, label: "חיפוש מילים או דיבור המתחיל", keys: "Ctrl+Shift+F", run: () => openSearch() },
   { id: "ownPlace", label: "תיקיית ספרים אישיים", run: () => ownPlace() },
   { id: "saved", label: "מקורות שמורים", run: () => records("saved") },
   { id: "history", label: "נפתחו לאחרונה", run: () => records("history") },
@@ -56,4 +57,22 @@ function runCommand(name) {
   if (!commandsNow().includes(c)) return false;
   c.run();
   return true;
+}
+// Whether a key press is the key of a command, with exactly its modifiers:
+// "Ctrl+Shift+F", "Alt+PageDown", "F6".
+function keyMatches(e, keys) {
+  const parts = keys.split("+"),
+    key = parts.pop();
+  if (
+    e.ctrlKey !== parts.includes("Ctrl") ||
+    e.shiftKey !== parts.includes("Shift") ||
+    e.altKey !== parts.includes("Alt") ||
+    e.metaKey
+  )
+    return false;
+  return key.length === 1 ? e.code === "Key" + key.toUpperCase() : e.key === key;
+}
+// The command whose key this is, among those that can run now.
+function keyCommand(e) {
+  return commandsNow().find((c) => c.bound && c.keys && keyMatches(e, c.keys));
 }

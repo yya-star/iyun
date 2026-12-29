@@ -35,18 +35,15 @@ document.onkeydown = (e) => {
     openActions();
     return;
   }
-  if (e.ctrlKey && e.shiftKey && e.code == "KeyF") {
-    e.preventDefault();
-    openSearch();
-    return;
-  }
   if (tabKeys(e)) return;
-  if (!current()) return;
-  if (e.ctrlKey && e.code == "KeyE") {
+  // The keys of the list of commands (commands.js).
+  const command = keyCommand(e);
+  if (command) {
     e.preventDefault();
-    openRelated();
+    command.run();
     return;
   }
+  if (!current()) return;
   if (
     e.ctrlKey &&
     ["Equal", "Minus", "NumpadAdd", "NumpadSubtract"].includes(e.code)
@@ -82,11 +79,6 @@ document.onkeydown = (e) => {
     if (to >= 0 && to < walk.found.total) openFound(walk.found, to);
     return;
   }
-  if (e.key === "F9") {
-    e.preventDefault();
-    setMarkers(prefs.markers === "off" ? "native" : "off");
-    return;
-  }
   if (
     e.altKey &&
     !e.ctrlKey &&
@@ -107,43 +99,10 @@ document.onkeydown = (e) => {
     copyChosen(true);
     return;
   }
-  if (e.altKey && ["PageDown", "PageUp"].includes(e.key)) {
-    e.preventDefault();
-    id(e.key === "PageDown" ? "next" : "prev").click();
-    return;
-  }
-  if (e.key === "F6") {
-    e.preventDefault();
-    togglePoints();
-    return;
-  }
   if (e.ctrlKey && e.shiftKey && ["ArrowLeft", "ArrowRight"].includes(e.key)) {
     e.preventDefault();
     moveTab(active, active + (e.key === "ArrowLeft" ? 1 : -1));
     return;
-  }
-  if (e.ctrlKey && e.code == "KeyP") {
-    e.preventDefault();
-    pageSetup();
-    return;
-  }
-  if (e.ctrlKey && e.code == "KeyM") {
-    e.preventDefault();
-    editNote();
-    return;
-  }
-  if (e.key == "F7") {
-    e.preventDefault();
-    togglePane();
-    return;
-  }
-  if (e.key == "F8") {
-    e.preventDefault();
-    id("full").click();
-  }
-  if (e.ctrlKey && e.code == "KeyF") {
-    e.preventDefault();
-    id("find").click();
   }
   if (
     !e.ctrlKey &&
@@ -157,9 +116,5 @@ document.onkeydown = (e) => {
     e.preventDefault();
     fill(e.key);
     return;
-  }
-  if (e.ctrlKey && e.code == "KeyD") {
-    e.preventDefault();
-    id("bookmark").click();
   }
 };
