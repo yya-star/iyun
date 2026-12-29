@@ -58,7 +58,8 @@ def checks(tmp,scenario,page_file,ipc):
   assert '֑' not in page.inner_text('section') and 'ְ' in page.inner_text('section')
   page.keyboard.press('F6');assert 'ְ' not in page.inner_text('section') and '־' in page.inner_text('section') and '׃' in page.inner_text('section')
   assert 'קֶ' not in page.inner_text('#glosses')
-  page.keyboard.press('F6');assert '֑' in page.inner_text('section') and 'קֶ' in page.inner_text('#glosses')
+  # Since 1.7 a second F6 brings back what was shown before: vowels without cantillation.
+  page.keyboard.press('F6');assert '֑' not in page.inner_text('section') and 'ְ' in page.inner_text('section') and 'קֶ' in page.inner_text('#glosses')
   page.hover('section p:first-child');assert page.locator('.gloss.related').count()==2
   page.focus('#divider');page.keyboard.press('ArrowRight');assert page.get_attribute('#divider','aria-valuenow')=='48'
   page.click('section p:nth-child(2)');page.wait_for_selector('#scope:not([hidden])')

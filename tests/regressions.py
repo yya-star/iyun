@@ -1,6 +1,7 @@
 """Run next to Iyun/ or inside it. Isolated synthetic data only."""
 from pathlib import Path
 import sqlite3,os,subprocess,json,tempfile
+from contextlib import closing
 from playwright.sync_api import sync_playwright
 import sample
 def ui(tmp):
@@ -60,7 +61,7 @@ def storage(tmp):
   r=request(a,'preferences');assert r.get('error')
   assert request(a,'save',prefs={'size':22}).get('error') and f.read_text()=='{"notes":'
   db=tmp/'seforim.db'
-  with sqlite3.connect(db) as conn:
+  with closing(sqlite3.connect(db)) as conn, conn:
    conn.executescript("""create table book(id,title);insert into book values(1,'טור');
     create table line(id,bookId,lineIndex,heRef,content);
     insert into line values(1,1,1,'טור, יורה דעה, קי, א','YD1'),(2,1,2,null,'YD2'),(3,1,3,'טור, יורה דעה, קיא, א','NEXT');
@@ -69,7 +70,7 @@ def storage(tmp):
     insert into tocEntry values(1,1,1,1),(1,1,2,2),(1,3,3,2);""")
   (tmp/'Iyun/library.txt').write_text(str(db))
   for state in ['partial','toc only','full']:
-   with sqlite3.connect(db) as conn:
+   with closing(sqlite3.connect(db)) as conn, conn:
     if state=='toc only':conn.execute("update line set heRef=null")
     if state=='full':conn.execute("update line set heRef=case id when 1 then 'טור, יורה דעה, קי, א' when 2 then 'טור, יורה דעה, קי, ב' else 'טור, יורה דעה, קיא, א' end")
    request(a,'start')
