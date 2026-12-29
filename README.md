@@ -238,15 +238,22 @@
 
 ## בדיקות ופיתוח
 
-גרסה 1.5.2 נבדקה בלינוקס עם מסדי בדיקה וב־Chromium. חבילת Windows x64 נבנתה בהידור חוצה מערכות ב־Rust 1.101 ובכלי MinGW ולא הורצה ב־Windows. קובץ ההפעלה אינו חתום.
+בדיקה אחת מריצה הכול: בדיקות Rust, בנייה, בדיקות הממשק בדף מדומה ובדיקות הממשק ב־Chromium. גרסה נמסרת רק אם היא עוברת.
+
+    npm ci --prefix tests/dom
+    python -m pip install playwright
+    python -m playwright install chromium
+    python tests/check.py
+
+בסוף מוצג מה עבר, מה נכשל ומה לא רץ. בלי Chromium אפשר להריץ `python tests/check.py --without-browser`, והסיכום אומר שבדיקות הדפדפן לא רצו. הבדיקות יוצרות מאגר לדוגמה ופרופיל בתיקייה זמנית, ואינן נוגעות ב־`%APPDATA%\Iyun` או במאגר של אוצריא.
+
+ב־GitHub Actions אותה בדיקה רצה ב־Windows בכל דחיפה, ואחריה נבנים קובץ ההפעלה והמתקין (הקובץ `.github/workflows/check.yml`). התוצרים נשמרים בריצה.
+
+הדף של החלון נבנה מהקבצים שברשימה `src/page.txt`, והבדיקות מקבלות את אותו הדף בדיוק מ־`iyun --page` (בבנייה לבדיקה בלבד).
 
     cargo test --locked
     cargo build --locked --release
 
-אפשר לבנות גם ליעד x86_64-pc-windows-gnu. לשם כך נדרש windres, ויש להעתיק לצד קובץ ההפעלה את x64/WebView2Loader.dll מתוך webview2-com-sys בגרסה הנעולה ב־Cargo.lock. לבדיקת הממשק בלינוקס נדרשים Python, Playwright ו־Chromium.
-
-    cargo build --locked
-    CHROMIUM=/path/to/chromium python tests/regressions.py
-    CHROMIUM=/path/to/chromium python tests/interface.py
+אפשר לבנות גם ליעד x86_64-pc-windows-gnu. לשם כך נדרש windres, ויש להעתיק לצד קובץ ההפעלה את x64/WebView2Loader.dll מתוך webview2-com-sys בגרסה הנעולה ב־Cargo.lock.
 
 תודה למפתחי התוסף בור סוד 1.9.1 ששימש להבנת מיקומי המאגר, מבנה הנתונים ומפתחות ההפניות. מיפוי תגיות מקום נעזר במפתח של סדר לימוד 2.0.59. קוד התוספים וספרי המאגר אינם כלולים.

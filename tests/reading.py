@@ -26,7 +26,7 @@ def check(page):
     def lock(sel):
         page.locator(sel).locator('..').locator('.followToggle').click()
     page.wait_for_selector(a)
-    page.screenshot(path='/tmp/long.png')
+    page.screenshot(path=str(Path(tempfile.gettempdir())/'iyun-long.png'))
     lock(a)
     move(a,87)
     page.evaluate('window.scrollBy(0,document.querySelector("section p:nth-child(2)").getBoundingClientRect().top-10)')

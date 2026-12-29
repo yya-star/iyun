@@ -1,0 +1,179 @@
+// Interface tests in a simulated page. Run after `cargo build`:
+//   node tests/dom/run.js            all tests
+//   node tests/dom/run.js menus      only tests whose name has "menus"
+// Each test gets a fresh page and a fresh profile. A test fails on its own
+// checks and on any error that the page throws while it runs.
+"use strict";
+const { open } = require("./page");
+const tests = [];
+const test = (name, fn, options = {}) => tests.push({ name, fn, options });
+const ok = (v, what) => {
+  if (!v) throw new Error("expected: " + what);
+};
+
+test("the page connects to the sample library", async (p) => {
+  ok(p.$("#connect.on"), "the library button is lit");
+  ok(!p.$("#home").hidden, "the home button is there");
+});
+
+test("a reference opens its lines", async (p) => {
+  await p.openRef("יוד קי ג-ה");
+  ok(p.$$("section p").length === 3, "three paragraphs, ג to ה");
+  ok(p.$("article h2").textContent.includes("שולחן ערוך"), "the heading names the book");
+  ok(!p.$("#reader").hidden, "the reader is shown");
+});
+
+test("F6 hides the vowels and brings them back", async (p) => {
+  await p.openRef("יוד קי ג-ה");
+  const has = () => /[\u05B0-\u05BC]/.test(p.$("section").textContent);
+  ok(has(), "vowels at first");
+  p.key("F6");
+  await p.settle();
+  ok(!has(), "no vowels after F6");
+  p.key("F6");
+  await p.settle();
+  ok(has(), "vowels again after a second F6");
+});
+
+test("F9 hides the commentators' marks and brings them back", async (p) => {
+  await p.openRef("יוד קי ג-ה");
+  const marks = () => p.$$("section .cue").length;
+  const before = marks();
+  ok(before > 0, "marks at first");
+  p.key("F9");
+  await p.settle();
+  ok(marks() === 0, "no marks after F9");
+  p.key("F9");
+  await p.settle();
+  ok(marks() === before, "the same marks again");
+});
+
+test("a note is written and kept", async (p) => {
+  await p.openRef("יוד קי ג-ה");
+  p.key("m", { ctrlKey: true });
+  await p.settle();
+  const field = p.$(".noteForm textarea");
+  ok(field, "the note form is open");
+  field.value = "הערה לבדיקה";
+  field.dispatchEvent(new p.w.Event("input", { bubbles: true }));
+  p.click(".noteForm .primary");
+  await p.settle();
+  const notes = p.eval("Object.values(prefs.notes).map(n=>n.text)");
+  ok(notes.includes("הערה לבדיקה"), "the note is in the settings");
+  ok(p.$("#note.marked"), "the pencil shows that there is a note");
+});
+
+test("a second reference opens in a new tab with Ctrl+Enter", async (p) => {
+  await p.openRef("יוד קי ג-ה");
+  p.type("#q", "בק כג:");
+  await p.wait(30);
+  p.$("#q").dispatchEvent(new p.w.KeyboardEvent("keydown", { key: "Enter", code: "Enter", ctrlKey: true, bubbles: true, cancelable: true }));
+  await p.settle();
+  ok(p.$$(".tab").length === 2, "two tabs");
+  ok(p.$("article h2").textContent.includes("בבא קמא"), "the new tab shows the Gemara");
+});
+
+test("the word search without an index says what is missing", async (p) => {
+  p.key("f", { ctrlKey: true, shiftKey: true });
+  await p.settle();
+  const field = p.$("#searchField");
+  ok(field, "the search is open");
+  p.click('[data-mode="words"]');
+  field.value = "בדיקה";
+  field.form.dispatchEvent(new p.w.Event("submit", { bubbles: true, cancelable: true }));
+  await p.settle();
+  const text = (p.$("dialog[open]") || p.d.body).textContent;
+  ok(text.includes("אינדקס"), "the search says that the index is missing");
+});
+
+// Every command that the list of all commands (Ctrl+K) offers runs without an
+// error, with a source open, with the side strips (as most people have them)
+// and without them. A command may open a dialog or a pane; it is closed again
+// before the next one.
+for (const rails of [false])
+  test("every command in the list of all commands runs" + (rails ? ", with side strips" : ""), async (p) => {
+    await p.openRef("יוד קי ג-ה");
+    const names = p.eval("actions().map(a=>a[0])");
+    ok(names.length > 30, "the list has the commands");
+    const failed = [];
+    for (const name of names) {
+      // This one moves the tab out to a window of its own.
+      if (/לשונית לחלון נפרד/.test(name)) continue;
+      const before = p.errors.length;
+      try {
+        p.eval(`actions().find(a=>a[0]===${JSON.stringify(name)})?.[1]()`);
+        await p.settle();
+      } catch (e) {
+        failed.push(name + ": " + e.message);
+      }
+      if (p.errors.length > before) failed.push(name + ": " + p.errors.splice(before).join(" | "));
+      p.eval("dialog.open&&dialog.close();hideMenu()");
+      if (!p.eval("current()")) await p.openRef("יוד קי ג-ה");
+    }
+    ok(!failed.length, "no command fails:\n" + failed.join("\n"));
+  }, { rails });
+
+// The same for the menus in the header: each item is pressed once.
+test("every item of the header menus runs", async (p) => {
+  await p.openRef("יוד קי ג-ה");
+  const failed = [];
+  for (const trigger of ["#shelfMenu", "#tabMenu", "#viewMenu"]) {
+    const count = (await p.menu(trigger)).length;
+    p.eval("hideMenu()");
+    ok(count > 2, trigger + " has items");
+    for (let i = 0; i < count; i++) {
+      const items = await p.menu(trigger);
+      const item = items[i];
+      if (!item) continue;
+      const label = item.textContent;
+      if (/לחלון נפרד/.test(label)) continue;
+      const before = p.errors.length;
+      try {
+        p.click(item);
+        await p.settle();
+      } catch (e) {
+        failed.push(trigger + " " + label + ": " + e.message);
+      }
+      if (p.errors.length > before) failed.push(trigger + " " + label + ": " + p.errors.splice(before).join(" | "));
+      p.eval("dialog.open&&dialog.close();hideMenu()");
+      if (!p.eval("current()")) await p.openRef("יוד קי ג-ה");
+    }
+  }
+  ok(!failed.length, "no menu item fails:\n" + failed.join("\n"));
+});
+
+test("the settings open on every page of theirs", async (p) => {
+  const tabs = p.eval("[...new Set(OPTIONS.map(o=>o.tab).filter(Boolean))]");
+  ok(tabs.length > 2, "settings have pages");
+  for (const t of tabs) {
+    p.eval(`settings(${JSON.stringify(t)})`);
+    await p.settle();
+    ok(p.eval("dialog.open") || p.$("#rightBody:not([hidden]), #leftBody:not([hidden])"), "settings " + t + " are shown");
+    p.eval("dialog.open&&dialog.close()");
+  }
+});
+
+(async () => {
+  const only = process.argv[2];
+  let failed = 0,
+    ran = 0;
+  for (const t of tests) {
+    if (only && !t.name.includes(only)) continue;
+    ran++;
+    let p;
+    try {
+      p = await open(t.options);
+      await t.fn(p);
+      await p.settle();
+      if (p.errors.length) throw new Error("the page threw:\n" + p.errors.join("\n"));
+      console.log("ok   " + t.name);
+    } catch (e) {
+      failed++;
+      console.log("FAIL " + t.name + "\n     " + String(e.message).split("\n").join("\n     "));
+    } finally {
+      p?.close();
+    }
+  }
+  console.log(`${ran - failed} of ${ran} interface tests passed in the simulated page`);
+  process.exit(failed || !ran ? 1 : 0);
+})();

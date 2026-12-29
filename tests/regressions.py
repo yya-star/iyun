@@ -2,17 +2,15 @@
 from pathlib import Path
 import sqlite3,os,subprocess,json,tempfile
 from playwright.sync_api import sync_playwright
-root=Path(__file__).resolve().parents[1]
-src=root/'src'
+import sample
 def ui(tmp):
- html=(src/'ui.html').read_text().replace('/*STYLE*/',(src/'style.css').read_text()+(src/'shells.css').read_text()).replace('/*LOGIC*/',''.join((src/x).read_text() for x in ('ui.js','reading.js','look.js','shells.js','roshem.js','week.js','more.js')))
- (tmp/'index.html').write_text(html)
+ page_file=sample.page(tmp)
  with sync_playwright() as p:
-  b=p.chromium.launch(executable_path=os.getenv('CHROMIUM','/usr/bin/chromium'),args=['--no-sandbox'])
+  b=sample.launch(p)
   t=b.new_page(viewport={'width':1080,'height':760})
   errors=[];t.on('pageerror',lambda e:errors.append(str(e)))
   t.add_init_script("""window.ipc={postMessage:s=>{const {seq,op}=JSON.parse(s);setTimeout(()=>window.receive({seq,prefs:{rails:false,daily:false,right:null,left:null},books:[],itemsList:[],path:"db1",groups:[{id:8,ids:[13]}],items:[{id:13,text:window.dbText}],pins:[]}),0)}}""")
-  t.goto((tmp/'index.html').as_uri());t.wait_for_selector('#connect.on')
+  t.goto(page_file.as_uri());t.wait_for_selector('#connect.on')
   result=t.evaluate("""async()=>{
   const n={book:"ספר א",lid:1,label:"ספר א · שורה 1",snip:snippet("שורה זהה"),text:"הערה מספר א"};
   prefs.notes={a:n};
@@ -49,7 +47,7 @@ def ui(tmp):
   b.close()
 def storage(tmp):
  def launch():
-  return subprocess.Popen([root.resolve()/'target/debug/iyun','--ipc'],env=dict(os.environ,APPDATA=str(tmp)),stdin=subprocess.PIPE,stdout=subprocess.PIPE,text=True)
+  return subprocess.Popen([sample.engine_path(),'--ipc'],env=dict(os.environ,APPDATA=str(tmp)),stdin=subprocess.PIPE,stdout=subprocess.PIPE,text=True,encoding='utf-8')
  def request(p,op,**params):
   p.stdin.write(json.dumps(dict(op=op,**params))+'\n');p.stdin.flush();return json.loads(p.stdout.readline())
  a=launch();b=launch()

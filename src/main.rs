@@ -894,9 +894,18 @@ impl App {
         v
     }
 }
+/// The page of the window, put together by build.rs from src/page.txt.
+const PAGE: &str = include_str!(concat!(env!("OUT_DIR"), "/page.html"));
 /// Line-based access to the engine, for tests. Not part of release builds.
+/// `--page` writes the page that the window shows, so that the tests check
+/// the very same page.
 #[cfg(any(not(windows), debug_assertions))]
 fn serve() -> bool {
+    if std::env::args().nth(1).as_deref() == Some("--page") {
+        use std::io::Write;
+        let _ = std::io::stdout().write_all(PAGE.as_bytes());
+        return true;
+    }
     if std::env::args().nth(1).as_deref() != Some("--ipc") {
         return false;
     }
@@ -1072,25 +1081,7 @@ fn main() {
         .with_document_title_changed_handler(move |t| {
             let _ = naming.send_event(json!({ "title": t }).to_string());
         })
-        .with_html(
-            include_str!("ui.html")
-                .replace(
-                    "/*STYLE*/",
-                    concat!(include_str!("style.css"), include_str!("shells.css")),
-                )
-                .replace(
-                    "/*LOGIC*/",
-                    concat!(
-                        include_str!("ui.js"),
-                        include_str!("reading.js"),
-                        include_str!("look.js"),
-                        include_str!("shells.js"),
-                        include_str!("roshem.js"),
-                        include_str!("week.js"),
-                        include_str!("more.js")
-                    ),
-                ),
-        )
+        .with_html(PAGE)
         .with_navigation_handler(|u| u == "about:blank" || u.starts_with("data:text/html"))
         .with_ipc_handler(move |req| {
             if req.body() == "reading-saved" {

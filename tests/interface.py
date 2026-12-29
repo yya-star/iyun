@@ -1,51 +1,22 @@
-"""Run after cargo build on Linux. Requires Playwright and Chromium."""
+"""Run after cargo build, on Windows or Linux. Requires Playwright and Chromium
+(Playwright's own, or the one in $CHROMIUM)."""
 from playwright.sync_api import sync_playwright
-import sqlite3,json,tempfile,subprocess,os
+import tempfile
 from pathlib import Path
-root=Path(__file__).resolve().parents[1]
-src=root/'src'
+import sample
 def run(tmp, scenario=None):
- path=tmp/'otzaria/books/seforim.db'
- path.parent.mkdir(parents=True)
- db=sqlite3.connect(path)
- db.executescript("""create table book(id,title);insert into book values(1,'שולחן ערוך, יורה דעה'),(2,'בבא קמא');
- create table line(id,bookId,lineIndex,heRef,content);insert into line values(1,1,1,'שולחן ערוך, יורה דעה סימן קי סעיף ג','שורת בְּדִיקָ֑ה ראשונה־שנייה׃'),(2,1,2,'שולחן ערוך, יורה דעה סימן קי סעיף ד','שורת בדיקה שנייה'),(3,1,3,'שולחן ערוך, יורה דעה סימן קי סעיף ה','שורת בדיקה שלישית'),(4,2,1,'בבא קמא, כג:','בדיקת עמוד');""")
- db.executescript("""insert into book values(10,'פירוש א על שולחן ערוך'),(11,'פירוש ב על שולחן ערוך');
- insert into line values(10,10,1,'פירוש א · א','קֶטַע בדיקה משותף לשתי שורות.'),(11,11,1,'פירוש ב · א','קטע בדיקה נוסף.'),(12,11,2,null,'לא שייך');
- create table connection_type(id,name);insert into connection_type values(3,'COMMENTARY'),(7,'SUPER_COMMENTARY'),(9,'REFERENCE');
- create table link(sourceLineId,targetLineId,connectionTypeId);
- insert into link values(1,10,3),(10,1,3),(2,10,3),(11,1,7),(1,12,9);
- create table default_commentator(bookId,commentatorBookId,position);insert into default_commentator values(1,11,1);""")
- db.executescript("""insert into book values(20,'שפתי כהן על שולחן ערוך יורה דעה'),(21,'טור, יורה דעה'),(22,'בראשית'),(23,'משנה תורה, הלכות שבת');
- insert into line values(201,20,1,'שפתי כהן על שולחן ערוך יורה דעה, קי, כג','טֶקְסְט בדיקה · ס״ק כ״ג'),(202,20,2,'שפתי כהן על שולחן ערוך יורה דעה, קי, כד','טקסט בדיקה · ס״ק כ״ד'),(300,21,1,'טור, יורה דעה קי','בדיקת הטור בַּסִּימָן המתאים');
- create table tocEntry(bookId,lineId,textId);create table tocText(id,text);
- insert into tocEntry values(1,1,1),(21,300,1),(2,4,2);
- insert into tocText values(1,'סימן קי'),(2,'דף כג:');
- insert into link values(2,201,3),(202,3,3);""")
- db.executescript("""insert into book values(30,'רש״י על בבא קמא'),(31,'בית יוסף על הטור');
- insert into line values(310,30,1,'רש״י על בבא קמא, כג:','בדיקת רש״י'),(311,31,1,'בית יוסף על הטור קי','בדיקת בית יוסף');
- insert into link values(310,4,3),(300,311,3);""")
- for lid,name in [(2,'Siftei Kohen'),(4,'Rashi'),(300,'Beit Yosef')]:
-  db.execute('update line set content=content||? where id=?',(f'<i data-commentator="{name}" data-label="כג" data-order="23"></i>',lid))
- db.executescript("""insert into book values(32,'ב״ח, יורה דעה');
- insert into line values(312,32,1,'ב״ח, יורה דעה, קי, א','בדיקת בית חדש');""")
- if scenario: scenario.seed(db)
- db.commit()
- db.close()
- html=(src/'ui.html').read_text().replace('/*STYLE*/',(src/'style.css').read_text()+(src/'shells.css').read_text()).replace('/*LOGIC*/',''.join((src/x).read_text() for x in ('ui.js','reading.js','look.js','shells.js','roshem.js','week.js','more.js')))
- (tmp/'index.html').write_text(html)
- proc=subprocess.Popen([root/'target/debug/iyun','--ipc'],env=dict(os.environ,APPDATA=str(tmp)),stdin=subprocess.PIPE,stdout=subprocess.PIPE,text=True)
- def ipc(s):
-  proc.stdin.write(s+'\n');proc.stdin.flush()
-  return json.loads(proc.stdout.readline())
+ sample.sample_library(tmp,scenario)
+ page_file=sample.page(tmp)
+ engine=sample.Engine(tmp)
+ ipc=engine.line
  with sync_playwright() as p:
-  browser=p.chromium.launch(executable_path=os.getenv('CHROMIUM'),args=['--no-sandbox'])
+  browser=sample.launch(p)
   page=browser.new_page(viewport={'width':1080,'height':760});page.set_default_timeout(3000)
   errors=[]
   page.on('pageerror',lambda e:errors.append(str(e)))
   page.expose_function('bridge',ipc)
   page.add_init_script("window.ipc={postMessage:s=>window.bridge(s).then(window.receive)}")
-  page.goto((tmp/'index.html').as_uri());page.wait_for_selector('#connect.on')
+  page.goto(page_file.as_uri());page.wait_for_selector('#connect.on')
   # The lists are checked in dialogs, as they are without the side strips.
   page.evaluate("prefs.rails=false;prefs.right=null;restoreSides();save()")
   if scenario:
@@ -54,9 +25,9 @@ def run(tmp, scenario=None):
     assert not errors,errors
    finally:
     browser.close()
-    proc.terminate()
+    engine.close()
    return
-  page.screenshot(path='/tmp/iy-home.png')
+  page.screenshot(path=str(tmp/'iy-home.png'))
   page.fill('#q','יוד קי ג-ה');page.wait_for_selector('#info:not(:empty)');page.press('#q','Enter')
   page.wait_for_selector('article p');assert page.locator('section p').count()==3
   page.click('section .cue');page.wait_for_selector('.linkedItem.exact');page.click('#close')
@@ -76,7 +47,7 @@ def run(tmp, scenario=None):
   page.click('#viewMenu');page.click('#menu button:has-text("טקסט רציף")')
   assert page.locator('section p').first.evaluate("e=>getComputedStyle(e).display")=='inline'
   page.click('#viewMenu');page.click('#menu button:has-text("טקסט רציף")')
-  page.screenshot(path='/tmp/iy-comments.png')
+  page.screenshot(path=str(tmp/'iy-comments.png'))
   page.click('#points');page.click('#menu button:nth-child(2)')
   assert '֑' not in page.inner_text('section') and 'ְ' in page.inner_text('section')
   page.keyboard.press('F6');assert 'ְ' not in page.inner_text('section') and '־' in page.inner_text('section') and '׃' in page.inner_text('section')
@@ -100,7 +71,7 @@ def run(tmp, scenario=None):
   assert 'בבא קמא' in page.locator('.tab').first.inner_text()
   page.keyboard.press('Control+Shift+ArrowLeft');assert 'בבא קמא' in page.locator('.tab').last.inner_text()
   page.click('.tab button:first-child');page.click('#settings');page.click('.swatch[data-name=dark]');assert page.evaluate('prefs.theme')=='dark';page.click('#close')
-  page.set_viewport_size({'width':550,'height':475});page.screenshot(path='/tmp/iy-reader.png')
+  page.set_viewport_size({'width':550,'height':475});page.screenshot(path=str(tmp/'iy-reader.png'))
   assert page.evaluate('document.documentElement.scrollWidth<=innerWidth')
   page.reload();page.wait_for_selector('#connect.on');page.click('#shelfMenu');page.click('#menu button:has-text("מקורות שמורים")');page.click('#panel .entry')
   page.wait_for_selector('article p');assert page.locator('section p').count()==3
@@ -113,7 +84,7 @@ def run(tmp, scenario=None):
   page.fill('#q','שך יוד קי כג');page.press('#q','Enter')
   page.wait_for_selector('#parallel:not([hidden])')
   assert 'כ״ג' in page.inner_text('#pairBody') and 'שנייה' in page.inner_text('.targetLine')
-  page.screenshot(path='/tmp/direct4.png')
+  page.screenshot(path=str(tmp/'direct4.png'))
   page.keyboard.press('F6');assert 'טקסט' in page.inner_text('#pairBody')
   page.fill('#q','ס״ק כד');page.press('#q','Enter');page.wait_for_selector('#pairBody:has-text("כ״ד")')
   page.click('#prev');page.wait_for_selector('#pairBody:has-text("כ״ג")')
@@ -125,7 +96,7 @@ def run(tmp, scenario=None):
   page.select_option('.study[data-kind=U] select',label='ב״ח')
   page.wait_for_selector('.study[data-kind=U] p:has-text("בדיקת בית חדש")')
   assert 'כ״ד' in page.inner_text('.study[data-kind=S]')
-  page.screenshot(path='/tmp/compare7.png')
+  page.screenshot(path=str(tmp/'compare7.png'))
   page.click('section p:nth-child(2)');page.wait_for_selector('.study[data-kind=S] p:has-text("כ״ג")')
   assert 'כ״ד' not in page.inner_text('.study[data-kind=S]')
   page.click('section p:nth-child(2)')
@@ -137,7 +108,7 @@ def run(tmp, scenario=None):
   page.keyboard.press('F4');page.click('#dockAll');page.wait_for_selector('#openBook + .tree > details');assert page.locator('.tree').nth(1).locator('> details').count()==5
   page.wait_for_selector('.tree:last-child > details:has-text("כל הספרייה")')
   page.click('#openBook + .tree > details:first-child > summary');page.click('#openBook + .tree details details > summary >> nth=0')
-  page.wait_for_selector('#openBook + .tree .treeRows button');page.screenshot(path='/tmp/tree4.png')
+  page.wait_for_selector('#openBook + .tree .treeRows button');page.screenshot(path=str(tmp/'tree4.png'))
   page.click('#openBook + .tree .treeRows button');page.wait_for_selector('article h2:has-text("שולחן")')
   page.set_viewport_size({'width':550,'height':475});assert page.evaluate('document.documentElement.scrollWidth<=innerWidth')
   page.click('#settings');page.click('#panel button:has-text("איפוס")');page.click('#close')
@@ -171,7 +142,7 @@ def run(tmp, scenario=None):
   page.click('#connect');page.click('#panel button:has-text("בדיקת זיהוי הטור")');page.wait_for_selector('#panel:has-text("ספר נפרד")')
   assert not errors,errors
   browser.close()
- proc.terminate()
+ engine.close()
  print('Interface passed')
 if __name__=='__main__':
  with tempfile.TemporaryDirectory() as t:run(Path(t))

@@ -1,0 +1,12 @@
+# The files the window's page is built from, in this order.
+# Read by build.rs and by the tests, so that both have the same page.
+# style: goes in place of /*STYLE*/ in ui.html, logic: in place of /*LOGIC*/.
+style: style.css
+style: shells.css
+logic: ui.js
+logic: reading.js
+logic: look.js
+logic: shells.js
+logic: roshem.js
+logic: week.js
+logic: more.js
