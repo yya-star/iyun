@@ -1,0 +1,780 @@
+
+/* The classic window: menus, a tool bar, a framed page and tabs at the foot. */
+.railName {
+  display: none;
+}
+/* Many commentators are scrolled, and do not press on each other. */
+#commentTabs button {
+  flex: none;
+  white-space: nowrap;
+}
+#menubar,
+#bar {
+  display: none;
+}
+body[data-shell="classic"] {
+  --stat: 0px;
+  font-family: "Segoe UI", Arial, sans-serif;
+}
+body[data-shell="classic"].reading:not(.noStatus) {
+  --stat: 27px;
+}
+body[data-shell="classic"]:not(.focus):has(#tabs:not([hidden])) {
+  --foot: calc(var(--stat) + 33px);
+}
+body[data-shell="classic"]:not(.focus) > header {
+  flex-wrap: wrap;
+  gap: 0;
+  height: auto;
+  min-height: 0;
+  padding: 0;
+  border-bottom: 1px solid var(--line);
+}
+body[data-shell="classic"]:not(.focus) > header:after {
+  content: "";
+  order: 4;
+  flex: 0 0 100%;
+  height: 0;
+  border-top: 1px solid var(--line);
+}
+body[data-shell="classic"] > header,
+body[data-shell="classic"] header :is(#home, #connect) {
+  color: var(--ink);
+  background: var(--bg);
+}
+body[data-shell="classic"] header #home svg {
+  color: var(--accent);
+}
+body[data-shell="classic"] #connect {
+  border-color: var(--line);
+}
+body[data-shell="classic"].reading:not(.focus) main {
+  padding-bottom: var(--foot);
+}
+body[data-shell="classic"] header :is(#library, #searchAll, #shelfMenu, #tabMenu, #viewMenu, #stars, #settings) {
+  display: none;
+}
+body[data-shell="classic"]:not(.focus) header #home {
+  order: 1;
+  gap: 5px;
+  margin: 0;
+  padding: 1px 9px;
+  font: 600 14px "Segoe UI", Arial, sans-serif;
+  letter-spacing: 0;
+}
+body[data-shell="classic"]:not(.focus) header #home svg {
+  width: 18px;
+  height: 18px;
+}
+body[data-shell="classic"]:not(.focus) #menubar {
+  display: flex;
+  order: 2;
+  flex: 1 1 60%;
+  flex-wrap: wrap;
+}
+body[data-shell="classic"] #menubar button {
+  padding: 3px 9px;
+  font-size: 14px;
+  color: var(--ink);
+}
+body[data-shell="classic"] #connect {
+  order: 3;
+  margin: 1px 8px;
+  padding: 1px 10px;
+  font-size: 12px;
+}
+body[data-shell="classic"]:not(.focus) #bar {
+  display: contents;
+}
+/* The tools, the lists and the search share their rows, whatever the width. */
+body[data-shell="classic"]:not(.focus) #bar > *,
+body[data-shell="classic"]:not(.focus) #bar:before {
+  order: 5;
+  margin-block: 3px;
+}
+body[data-shell="classic"] #bar button {
+  width: 30px;
+  height: 29px;
+  padding: 0;
+  color: var(--ink);
+  border: 1px solid transparent;
+}
+body[data-shell="classic"] #bar button:not(:disabled):hover,
+body[data-shell="classic"] #bar button[aria-pressed="true"],
+body[data-shell="classic"] #menubar button:is(:hover, [aria-expanded="true"]) {
+  background: color-mix(in srgb, #3a8ee0 24%, var(--bg));
+}
+body[data-shell="classic"] #bar button:not(:disabled):hover,
+body[data-shell="classic"] #bar button[aria-pressed="true"] {
+  border-color: color-mix(in srgb, #3a8ee0 65%, var(--bg));
+}
+body[data-shell="classic"] #bar svg {
+  width: 19px;
+  height: 19px;
+}
+#bar .split {
+  align-self: stretch;
+  width: 1px;
+  margin: 2px 5px;
+  background: var(--line);
+}
+#bar select {
+  height: 27px;
+  padding: 0 4px;
+  font-size: 14px;
+  color: var(--ink);
+  background: var(--paper);
+  border: 1px solid var(--line);
+}
+#barFont {
+  width: 128px;
+}
+#barSize {
+  width: 54px;
+  margin-inline-start: 4px;
+}
+body[data-shell="classic"]:not(.focus) #searchDock {
+  order: 6;
+  flex: 1 1 190px;
+  margin: 3px 6px;
+}
+body[data-shell="classic"]:not(.reading) #searchDock {
+  display: none;
+}
+/* All of it stands in the menus and the tool bar. What is left of the row is
+   the upper edge of the frame, which stays while the text moves under it. */
+body[data-shell="classic"]:not(.focus) nav {
+  height: 0;
+  min-height: 0;
+  margin: 0;
+  padding: 3px 0 0;
+  border: 0;
+  border-bottom: 3px double var(--frame);
+}
+body[data-shell="classic"]:not(.focus) nav > * {
+  display: none;
+}
+body[data-shell="classic"] {
+  --frame: color-mix(in srgb, var(--line) 80%, var(--ink));
+}
+#menubar u {
+  text-underline-offset: 2px;
+}
+#menu hr {
+  height: 0;
+  margin: 3px 8px;
+  border: 0;
+  border-top: 1px solid var(--line);
+}
+#menu hr:last-child {
+  display: none;
+}
+#bar:before {
+  content: "";
+  align-self: stretch;
+  width: 4px;
+  margin: 3px 0 3px 3px;
+  background: radial-gradient(circle at 1.5px 1.5px, var(--line) 1.3px, transparent 1.6px) 0 0 / 4px 4px;
+}
+body[data-shell="classic"] :is(button, input, select, form, article, #commentPane, #parallel, .gloss, #menu, dialog, #finder, #comments) {
+  border-radius: 2px;
+}
+body[data-shell="classic"] form {
+  box-shadow: none;
+}
+body[data-shell="classic"].reading:not([data-density="roomy"]) main {
+  width: calc(100% - 8px);
+  max-width: none;
+}
+body[data-shell="classic"] :is(article, #commentPane, #parallel) {
+  border: 3px double var(--frame);
+}
+body[data-shell="classic"].reading:not(.focus) article {
+  min-height: calc(100vh - var(--headH) - var(--navH) - var(--foot));
+  border-block: 0;
+}
+body[data-shell="classic"].reading:not(.focus, .comparing) #spread {
+  margin-top: 0;
+}
+/* A wide margin at both sides, when the text has the window to itself. */
+body[data-shell="classic"].reading:not(.withPane, [data-density="roomy"]) article {
+  padding-inline: clamp(12px, 4.5vw, 90px);
+}
+body[data-shell="classic"] section :is(.lineFocus, .flash) {
+  border-radius: 0;
+  outline: 1px dotted var(--ink);
+  outline-offset: 2px;
+}
+body[data-shell="classic"].reading article h2 {
+  width: fit-content;
+  margin: 2px auto 9px;
+  padding: 0 5px;
+  font-size: calc(var(--size) * 1.05);
+  font-weight: 400;
+  color: #0000b8;
+  background: #ffff00;
+  border: 0;
+}
+body[data-shell="classic"] article h2:after {
+  display: none;
+}
+body[data-shell="classic"] #menu {
+  width: 285px;
+  padding: 2px;
+  box-shadow: 3px 3px 7px #0004;
+}
+body[data-shell="classic"] #menu button {
+  padding: 4px 12px;
+  font-size: 14px;
+}
+/* The tabs are at the foot, over the status line. */
+body[data-shell="classic"] #tabs {
+  position: fixed;
+  right: 0;
+  left: 0;
+  bottom: var(--stat);
+  z-index: 9;
+  align-items: flex-start;
+  height: 33px;
+  padding: 0 6px;
+  gap: 1px;
+  overflow: auto hidden;
+  scrollbar-width: none;
+  background: var(--bg);
+  border-top: 3px double var(--frame);
+  border-bottom: 0;
+}
+body[data-shell="classic"] .tab button {
+  padding-inline: 6px 2px;
+  font-size: 13.5px;
+}
+body[data-shell="classic"] .tab button + button {
+  flex: none;
+  padding-inline: 2px 5px;
+}
+body[data-shell="classic"] .tab button:first-child {
+  flex: 1;
+  max-width: none;
+  text-align: start;
+}
+body[data-shell="classic"] .tab {
+  flex: 0 1 185px;
+  min-width: 134px;
+  height: 27px;
+  background: var(--soft);
+  border: 1px solid color-mix(in srgb, var(--line) 80%, var(--ink));
+  border-top: 0;
+  border-radius: 0 0 3px 3px;
+}
+body[data-shell="classic"] .tab.active {
+  height: 29px;
+  background: var(--paper);
+  box-shadow: inset 0 -2px var(--gold);
+}
+body[data-shell="classic"] .tab button:first-child:before {
+  content: "";
+  display: inline-block;
+  width: 9px;
+  height: 11px;
+  margin-inline-end: 6px;
+  vertical-align: -1px;
+  background: linear-gradient(currentColor, currentColor) 50% 3px / 5px 1px no-repeat,
+    linear-gradient(currentColor, currentColor) 50% 6px / 5px 1px no-repeat;
+  border: 1px solid currentColor;
+}
+body[data-shell="classic"] :is(#status, .sidePane) {
+  z-index: 8;
+}
+body[data-shell="classic"] #status {
+  right: 0;
+  left: 0;
+}
+body[data-shell="classic"] .sidePane {
+  bottom: var(--foot);
+}
+body[data-shell="classic"] .sideHead {
+  padding-block: 3px;
+  background: var(--soft);
+  border-bottom: 1px solid var(--line);
+}
+
+/* Rounded panes on a quiet ground, with named buttons at both sides. */
+body[data-shell="cards"] > header {
+  background: var(--bg);
+}
+body[data-shell="cards"] > header,
+body[data-shell="cards"] #connect {
+  color: var(--ink);
+}
+body[data-shell="cards"] #home {
+  color: var(--ink);
+}
+body[data-shell="cards"] #home svg {
+  color: var(--accent);
+}
+body[data-shell="cards"] header button:hover,
+body[data-shell="cards"] header [aria-expanded="true"] {
+  color: var(--ink);
+  background: color-mix(in srgb, var(--ink) 9%, transparent);
+}
+body[data-shell="cards"] #connect {
+  border-color: color-mix(in srgb, var(--ink) 22%, transparent);
+}
+body[data-shell="cards"] #searchDock form {
+  background: var(--paper);
+  border-radius: 12px;
+  box-shadow: none;
+}
+body[data-shell="cards"] #searchDock #q:focus {
+  background: transparent;
+}
+body[data-shell="cards"].strips header :is(#library, #searchAll, #stars, #settings),
+body[data-shell="cards"].strips nav :is(#points, #find, #type) {
+  display: none;
+}
+body[data-shell="cards"] #tabs {
+  padding: 1px 12px 4px;
+  background: var(--bg);
+  border: 0;
+}
+body[data-shell="cards"] .tab {
+  border-radius: 10px;
+}
+body[data-shell="cards"] .tab.active {
+  box-shadow: none;
+  font-weight: 600;
+}
+/* The clear border is the space between the panes. */
+body[data-shell="cards"] :is(.rail, .sidePane) {
+  background: var(--paper) padding-box;
+  border: 4px solid transparent;
+  border-radius: 18px;
+}
+body[data-shell="cards"] .sidePane {
+  overflow: hidden;
+}
+body[data-shell="cards"] .sidePane.over {
+  border-color: var(--bg);
+}
+body[data-shell="cards"] .rail {
+  width: 84px;
+  gap: 4px;
+  padding: 6px 4px;
+  overflow: hidden auto;
+  scrollbar-width: none;
+}
+body[data-shell="cards"] .rail button {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 3px;
+  width: 100%;
+  height: auto;
+  min-height: 54px;
+  padding: 6px 2px;
+  color: var(--ink);
+  border-radius: 10px;
+}
+body[data-shell="cards"] .rail button[aria-pressed="true"] {
+  color: var(--ink);
+  background: var(--soft);
+}
+body[data-shell="cards"] .rail button[aria-pressed="true"] svg {
+  color: var(--accent);
+}
+@media (max-height: 760px) {
+  body[data-shell="cards"] .rail {
+    gap: 1px;
+  }
+  body[data-shell="cards"] .rail button {
+    gap: 1px;
+    min-height: 43px;
+    padding: 3px 1px;
+  }
+  body[data-shell="cards"] .rail button svg {
+    width: 18px;
+    height: 18px;
+  }
+}
+@media (max-height: 620px) {
+  body[data-shell="cards"] .rail {
+    padding-block: 2px;
+    gap: 0;
+  }
+  body[data-shell="cards"] .rail button {
+    gap: 0;
+    min-height: 34px;
+    padding-block: 1px;
+  }
+  body[data-shell="cards"] .rail button svg {
+    width: 16px;
+    height: 16px;
+  }
+  body[data-shell="cards"] .railName {
+    font-size: 11px;
+    line-height: 1.1;
+  }
+}
+body[data-shell="cards"] .railTip {
+  display: none;
+}
+body[data-shell="cards"] .railName {
+  display: block;
+  font-size: 12.5px;
+  line-height: 1.2;
+  text-align: center;
+  white-space: normal;
+}
+body[data-shell="cards"] .rail #cardToc {
+  order: 1;
+}
+body[data-shell="cards"] #railR [data-view="books"] {
+  order: 0;
+}
+body[data-shell="cards"] #railR button:not(.extra, [data-view="books"]) {
+  order: 2;
+}
+body[data-shell="cards"] #cardSettings,
+body[data-shell="cards"] #railComments {
+  order: 5;
+  margin-top: auto;
+}
+body[data-shell="cards"] #railL button[data-view] {
+  order: 3;
+}
+body[data-shell="cards"] :is(#dockFilter, .sideBody input:not([type="checkbox"], [type="range"], [type="radio"])) {
+  border: 0;
+  border-radius: 9px;
+}
+body[data-shell="cards"] #dockTabs {
+  margin-left: 8px;
+  padding: 3px;
+  margin-block: 7px 4px;
+  background: var(--soft);
+  border-radius: 10px;
+}
+body[data-shell="cards"] #dockTabs .chosen {
+  color: var(--ink);
+  background: var(--paper);
+  box-shadow: 0 1px 3px #0002;
+}
+body[data-shell="cards"] .sidePane .tree details,
+body[data-shell="cards"] .sidePane .treeRows button {
+  border-color: transparent;
+}
+body[data-shell="cards"] .sidePane button.here,
+body[data-shell="cards"] .sidePane .here > summary {
+  background: color-mix(in srgb, var(--ink) 12%, var(--paper));
+  border-radius: 9px;
+}
+body[data-shell="cards"].reading:not([data-density="roomy"]) :is(article, #commentPane, #parallel) {
+  border-radius: 14px;
+}
+body[data-shell="cards"]:not([data-frame="double"]) :is(article, #commentPane, #parallel) {
+  border-color: transparent;
+}
+body[data-shell="cards"] #commentTabs .chosen {
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 16%, var(--paper));
+}
+body[data-shell="cards"] .refs button {
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 12%, var(--paper));
+  border-radius: 6px;
+}
+body[data-shell="cards"] #bookmark.active {
+  color: var(--accent);
+}
+body[data-shell="cards"] #status {
+  border: 0;
+}
+body[data-shell="cards"] :is(#menu, dialog) {
+  border-radius: 14px;
+}
+/* Every tool has its colour, toned to the ground it stands on. */
+#bar [data-bar="tree"] {
+  --tone: #9a6a10;
+}
+#bar [data-bar="words"] {
+  --tone: #1c62b0;
+}
+#bar [data-bar="saved"] {
+  --tone: #7a3fa0;
+}
+#bar [data-bar="prev"] {
+  --tone: #c02626;
+}
+#bar [data-bar="next"] {
+  --tone: #1f8a34;
+}
+#bar [data-bar="back"] {
+  --tone: #c02626;
+}
+#bar [data-bar="on"] {
+  --tone: #1f8a34;
+}
+#bar [data-bar="comments"] {
+  --tone: #1c62b0;
+}
+#bar [data-bar="links"] {
+  --tone: #1f8a34;
+}
+#bar [data-bar="legend"] {
+  --tone: #c0560f;
+}
+#bar [data-bar="notes"] {
+  --tone: #9a6a10;
+}
+#bar [data-bar="find"] {
+  --tone: #1c62b0;
+}
+#bar [data-bar="copy"] {
+  --tone: #55606e;
+}
+#bar [data-bar="print"] {
+  --tone: #55606e;
+}
+#bar [data-bar="keep"] {
+  --tone: #c02626;
+}
+#bar [data-bar="bigger"] {
+  --tone: #1c62b0;
+}
+#bar [data-bar="smaller"] {
+  --tone: #1c62b0;
+}
+#bar [data-bar="full"] {
+  --tone: #55606e;
+}
+#bar [data-bar="look"] {
+  --tone: #a02a78;
+}
+body[data-shell="classic"] #bar button svg {
+  color: color-mix(in srgb, var(--tone) 68%, var(--ink));
+}
+body[data-shell="classic"] .cite {
+  color: color-mix(in srgb, #007a1e 78%, var(--ink));
+  text-decoration: underline solid 1px;
+  text-decoration-color: currentColor;
+}
+body[data-shell="classic"][data-tone="dark"] .cite {
+  color: #7fd698;
+}
+body[data-shell="classic"]:not(.focus) header #bar button:not(#home):not(#settings) i {
+  display: inline-flex;
+}
+
+/* The passage in hand has a bar at its side instead of a frame. */
+body[data-shell="cards"] section .lineFocus {
+  background: color-mix(in srgb, var(--gold) 7%, transparent);
+  border-radius: 0;
+  outline: 0;
+  box-shadow: 5px 0 var(--paper), 9px 0 var(--gold);
+}
+body[data-shell="cards"].flow section .lineFocus {
+  background: color-mix(in srgb, var(--gold) 20%, transparent);
+  box-shadow: none;
+}
+body[data-shell="cards"] .sidePane .shelves summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 26px 6px 7px;
+  color: var(--ink);
+  list-style: none;
+  background: transparent var(--turn) right 6px center / 13px no-repeat;
+  border-radius: 9px;
+}
+body[data-shell="cards"] .sidePane .shelves summary::-webkit-details-marker {
+  display: none;
+}
+body[data-shell="cards"] .sidePane .shelves summary:hover {
+  background-color: var(--soft);
+}
+body[data-shell="cards"] .sidePane .shelves summary small {
+  margin-inline-start: auto;
+}
+body[data-shell="cards"] .sidePane .shelves summary:not(.isBook details > summary):before {
+  content: "";
+  flex: none;
+  width: 18px;
+  height: 18px;
+  background: var(--muted);
+  -webkit-mask: var(--sign) center / contain no-repeat;
+  mask: var(--sign) center / contain no-repeat;
+}
+.shelves summary {
+  --sign: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.8' stroke-linejoin='round'%3E%3Cpath d='M21 7H12L10 4H4Q3 4 3 5V19Q3 20 4 20H20Q21 20 21 19Z'/%3E%3C/svg%3E");
+  --turn: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23888' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M15 5L8 12L15 19'/%3E%3C/svg%3E");
+}
+.shelves details[open] > summary {
+  --turn: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23888' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 9L12 16L19 9'/%3E%3C/svg%3E");
+}
+.shelves details.isBook > summary {
+  --sign: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.8' stroke-linejoin='round'%3E%3Cpath d='M5 3H19V21H5ZM9 3V21'/%3E%3C/svg%3E");
+}
+/* The corners of the text stay round while it moves under the buttons. */
+body[data-shell="cards"] {
+  --padR: var(--pad);
+}
+body[data-shell="cards"].numbered:not(.flow) {
+  --padR: 45px;
+}
+body[data-shell="cards"].reading:not(.focus, .comparing, [data-density="roomy"]) article:before,
+body[data-shell="cards"].reading:not(.focus, .comparing, [data-density="roomy"]) article:after {
+  content: "";
+  display: block;
+  position: sticky;
+  z-index: 2;
+  height: 14px;
+  margin-inline: calc(-1px - var(--padR)) calc(-1px - var(--pad));
+  pointer-events: none;
+  clip-path: inset(0);
+  box-shadow: 0 0 0 20px var(--bg);
+}
+body[data-shell="cards"].reading:not(.focus, .comparing, [data-density="roomy"]) article:before {
+  top: calc(var(--headH) + var(--navH));
+  margin-block: -7px -7px;
+  border-radius: 14px 14px 0 0;
+}
+body[data-shell="cards"].reading:not(.focus, .comparing, [data-density="roomy"]) article:after {
+  bottom: var(--foot);
+  margin-block: -7px -7px;
+  border-radius: 0 0 14px 14px;
+}
+/* The commentators: the name in the middle, the place as a badge. */
+body[data-shell="cards"] #mode {
+  display: none;
+}
+#cardSeg {
+  display: flex;
+  padding: 3px;
+  background: var(--soft);
+  border-radius: 10px;
+}
+#cardSeg button {
+  padding: 2px 11px;
+  font-size: 14px;
+  color: var(--muted);
+  border-radius: 8px;
+}
+#cardSeg [aria-pressed="true"] {
+  color: var(--ink);
+  background: var(--paper);
+  box-shadow: 0 1px 3px #0002;
+}
+@media (max-width: 890px) {
+  #cardSeg {
+    display: none;
+  }
+}
+body[data-shell="cards"].reading #glosses h4 {
+  margin: 9px 0 5px;
+  font: 700 calc(var(--size) * 0.98) var(--glossFont), David, serif;
+  color: var(--ink);
+  text-align: center;
+}
+body[data-shell="cards"].reading #glosses .gloss > .row small:not(:empty) {
+  flex: none;
+  padding: 1px 8px;
+  font-weight: 600;
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 12%, var(--paper));
+  border-radius: 6px;
+}
+/* A small handle in the space between two panes. */
+body[data-shell="cards"] .grip:after,
+body[data-shell="cards"].side #divider:after {
+  background: color-mix(in srgb, var(--ink) 24%, var(--bg));
+}
+body[data-shell="cards"] .grip:after {
+  content: "";
+  position: absolute;
+  top: calc(50% - 26px);
+  left: 0;
+  width: 4px;
+  height: 52px;
+  border-radius: 4px;
+}
+body[data-shell="cards"] :is(.grip:hover:after, .grip:focus-visible:after) {
+  background: var(--gold);
+}
+@media (max-width: 939px) {
+  body[data-shell="cards"] .rail {
+    width: 64px;
+    padding-inline: 2px;
+  }
+  body[data-shell="cards"] .railName {
+    font-size: 11.5px;
+  }
+}
+.sideBody .plans.shells {
+  grid-template-columns: repeat(3, 1fr);
+  gap: 4px;
+}
+:is(#panel, .sideBody) .shells .plan {
+  display: grid;
+  gap: 3px;
+  justify-items: center;
+  align-content: start;
+  padding: 8px 4px;
+  white-space: normal;
+  border: 2px solid var(--line);
+  border-radius: 9px;
+}
+:is(#panel, .sideBody) .shells .plan[aria-checked="true"] {
+  color: var(--accent);
+  background: var(--soft);
+  border-color: var(--accent);
+}
+.shells .plan svg {
+  width: 78px;
+  height: 52px;
+  max-width: 100%;
+}
+.shells .plan small {
+  font-size: 12px;
+  color: var(--muted);
+}
+.sideBody .shells .plan small {
+  display: none;
+}
+@media print {
+  body[data-shell] :is(#menubar, #bar, #tabs) {
+    display: none !important;
+  }
+}
+/* The strips of the classic window: between the tool bar and the tabs. */
+body[data-shell="classic"] .rail {
+  bottom: var(--foot);
+  z-index: 8;
+  gap: 2px;
+  padding: 5px 3px;
+  background: var(--bg);
+}
+body[data-shell="classic"] #railR {
+  border-left: 1px solid var(--frame);
+}
+body[data-shell="classic"] #railL {
+  border-right: 1px solid var(--frame);
+}
+body[data-shell="classic"] .rail button {
+  width: 33px;
+  color: color-mix(in srgb, var(--accent) 45%, var(--ink));
+  border: 1px solid transparent;
+  border-radius: 2px;
+}
+body[data-shell="classic"] .rail button:is(:not(:disabled):hover, [aria-pressed="true"]) {
+  color: var(--ink);
+  background: color-mix(in srgb, #3a8ee0 24%, var(--bg));
+  border-color: color-mix(in srgb, #3a8ee0 65%, var(--bg));
+}
+body[data-shell="classic"]:not(.focus) nav {
+  margin-inline: 0;
+}
+body[data-shell="classic"] #bar [data-bar="points"] {
+  font: 600 18px/1 David, "Times New Roman", serif;
+}
+body[data-shell="classic"][data-theme="royal"] {
+  --frame: #c9a227;
+}

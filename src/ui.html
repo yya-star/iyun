@@ -1,0 +1,64 @@
+<!doctype html><html lang="he" dir="rtl"><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>עיון</title><style>/*STYLE*/</style></head><body>
+<header><button id="home" title="דף הבית"><i data-i="book"></i>עיון</button>
+<button id="library" title="עץ הספרים (F4)"><i data-i="shelf"></i>עץ ספרים</button><button id="searchAll" title="חיפוש מילים או דיבור המתחיל (Ctrl+Shift+F)">חיפוש</button><button id="shelfMenu">ספרייה ▾</button><button id="tabMenu">לשוניות ▾</button><button id="viewMenu">תצוגה ▾</button>
+
+<button hidden id="recent"><i data-i="clock"></i>היסטוריה</button>
+<button id="stars" title="מקורות שמורים"><i data-i="star"></i>שמורים</button>
+<span id="searchDock" class="grow"></span><button id="connect"><b></b><span>איתור מאגר</span></button>
+<button id="settings" title="הגדרות קריאה"><i data-i="tune"></i></button></header>
+<div id="tabs" hidden></div>
+<div id="railR" class="rail" role="toolbar" aria-orientation="vertical" aria-label="חלוניות: ספרים, חיפוש והערות" hidden></div>
+<div id="railL" class="rail" role="toolbar" aria-orientation="vertical" aria-label="חלוניות: המקור הפתוח" hidden></div>
+<aside id="dock" class="sidePane" aria-labelledby="dockTitle" hidden><div class="grip" role="separator" aria-orientation="vertical" tabindex="0" aria-label="רוחב החלונית" title="גרירה לשינוי רוחב, לחיצה כפולה לאיפוס"></div><div class="row sideHead"><strong id="dockTitle" class="grow"></strong><button id="dockClose" title="סגירת החלונית"><i data-i="x"></i></button></div>
+<div id="booksView"><input id="dockFilter" placeholder="שם ספר או קיצור" aria-label="חיפוש ספר" maxlength="80" spellcheck="false"><div id="dockTabs"><button id="dockOpen">הספר הפתוח</button><button id="dockAll">כל הספרים</button></div><div id="dockBody"></div></div>
+<div id="rightBody" class="sideBody" hidden></div></aside>
+<aside id="dockL" class="sidePane" aria-labelledby="leftTitle" hidden><div class="grip" role="separator" aria-orientation="vertical" tabindex="0" aria-label="רוחב החלונית" title="גרירה לשינוי רוחב, לחיצה כפולה לאיפוס"></div><div class="row sideHead"><strong id="leftTitle" class="grow"></strong><button id="leftClose" title="סגירת החלונית"><i data-i="x"></i></button></div><div id="leftBody" class="sideBody"></div></aside>
+<main>
+<div id="hero">
+<svg viewBox="0 0 260 106" width="255" aria-hidden="true">
+<g stroke="var(--gold)" fill="none"><circle cx="130" cy="57" r="34" opacity=".44"/><circle cx="130" cy="57" r="28" opacity=".4"/><g id="rays"></g><path d="M7 91H253M33 96H227M48 100H212" opacity=".65"/></g>
+<g stroke="var(--ink)" fill="var(--paper)" stroke-width="1.7" stroke-linejoin="round">
+<g id="half"><path d="M130 91Q122 96 114 91H28L45 54Q98 47 130 66" fill="var(--ink)"/>
+<path d="M130 90Q116 82 36 87L50 51Q107 45 130 66"/>
+<path d="M130 89Q100 75 39 82L52 45Q106 39 130 65"/>
+<path d="M130 89Q96 68 43 77L59 37Q106 35 130 58V89"/>
+<path stroke="var(--gold)" stroke-width="1.15" fill="none" d="M65 45Q103 44 122 58M63 50Q101 49 122 63M61 55Q100 54 122 68M59 60Q91 58 111 69"/></g>
+<use href="#half" transform="translate(260 0) scale(-1 1)"/><path d="M130 59V90"/></g>
+<path fill="var(--gold)" d="M154 52L162 49L176 95L170 93L167 99Z"/></svg>
+<h1>איזה מקור לפתוח?</h1>
+</div>
+<div id="search">
+<form><i data-i="search"></i><input id="q" title="חיפוש מקור · Ctrl+L" placeholder="הקלד מראה מקום, למשל יו״ד קי ג" aria-label="מראה מקום" maxlength="140" spellcheck="false" autocomplete="off" autofocus>
+<button id="clear" type="button" hidden title="ניקוי"><i data-i="x"></i></button>
+<button class="primary">פתיחה <i data-i="left"></i></button></form>
+<div id="options" hidden></div></div>
+<div id="info" role="status"></div>
+<div id="landing">
+<div id="fresh" hidden></div>
+<div id="setup" hidden><i data-i="db"></i><div><strong>חיבור לספריית אוצריא</strong><small>בחר את הקובץ <bdi>seforim.db</bdi> במחשב כדי לקרוא את המקורות.</small></div><span class="grow"></span><button id="pick" class="primary">בחירת קובץ</button></div>
+<div class="row"><h3>דוגמאות לחיפוש</h3><span class="grow"></span><button id="guide">מדריך וקיצורים <i data-i="help"></i></button></div>
+<div id="examples"></div><div id="quick"><span>פתיחה ישירה</span><button id="daily"></button><button id="sampleDirect">ש״ך יו״ד קי כג</button><button id="sampleTur">טור יו״ד קי</button><button id="samplePair">טור ושו״ע יו״ד קי</button><button id="sampleBY">בית יוסף יו״ד קי</button><button id="sampleBach">ב״ח יו״ד קי</button></div>
+<div id="session"></div><div id="last"></div></div>
+<div id="reader" hidden>
+<nav><button id="goBack" hidden title="חזרה למקור שהיה פתוח בלשונית (Alt+←)" aria-label="חזרה למקור שהיה פתוח"><i data-i="undo"></i></button><button id="goOn" hidden title="שוב למקור שממנו חזרת (Alt+→)" aria-label="שוב למקור שממנו חזרת"><i data-i="redo"></i></button><button id="prev" title="המקור הקודם"><i data-i="right"></i>הקודם</button><button id="next">הבא<i data-i="left"></i></button>
+<button id="parent"></button><button id="parallelBtn" hidden>טור</button><button id="directBtn" hidden>ס״ק</button><button id="comments">מפרשים ▾</button><button id="relatedBtn" title="עין משפט, מסורת הש״ס והפניות (Ctrl+E)">הפניות</button><button id="note" title="הערה אישית (Ctrl+M)">✎</button><span class="grow"></span>
+<button id="markers" title="ציוני המפרשים ומקרא (F9 להסתרה)">ציונים ▾</button><button id="points" title="ניקוד וטעמים (F6)">ניקוד ▾</button><button id="find" title="חיפוש בטקסט (Ctrl+F)"><i data-i="search"></i></button>
+<button id="copy" title="העתקה עם מראה מקום"><i data-i="copy"></i></button>
+<button id="bookmark" title="שמירת מקור"><i data-i="star"></i></button>
+<button id="type" title="עיצוב הקריאה">אא</button>
+<button id="full" title="מצב קריאה (F8)"><i data-i="expand"></i></button></nav>
+<div id="finder" hidden><input id="needle" placeholder="חיפוש בקטע ללא ניקוד" aria-label="חיפוש בקטע"><span id="count"></span><button id="back">הקודם</button><button id="forward">הבא</button><button id="closeFind" title="סגירה"><i data-i="x"></i></button></div>
+<div id="spread"><article><h2></h2><section></section><small id="credit" class="credit" hidden></small></article>
+<div id="divider" tabindex="0" role="separator" aria-orientation="vertical" aria-valuemin="36" aria-valuemax="60" aria-label="רוחב חלונית המפרשים" title="גרירה לשינוי רוחב, לחיצה כפולה לאיפוס"></div><aside id="parallel" hidden><div class="row"><h3 id="pairHeading" class="grow"></h3><button id="pairCopy" title="העתקת הקטע"><i data-i="copy"></i></button><button id="pairClose" title="סגירה"><i data-i="x"></i></button></div><div id="pairInfo"></div><div id="pairBody"></div><div id="pairTools" class="row"></div></aside><aside id="commentPane" hidden>
+<div class="row"><h3>מפרשים</h3><span class="grow"></span><button id="findComment" title="חיפוש בפירושים"><i data-i="search"></i></button><button id="choose">בחירה וסדר</button><button id="mode" title="שינוי מיקום">⇄</button><button id="hidePane" title="סגירת מפרשים"><i data-i="x"></i></button></div>
+<div id="commentTabs"></div>
+<div id="scope" hidden></div>
+<input id="filterComments" placeholder="חיפוש בפירושים המוצגים" aria-label="חיפוש בפירושים" maxlength="100">
+<div id="glosses" aria-live="polite"></div></aside></div></div>
+</main>
+<div id="status" role="contentinfo" aria-label="המקום בקטע" hidden><button id="where" title="מעבר לסעיף אחר בקטע"></button><span id="whole"></span><span id="track" aria-hidden="true"><b id="done"></b></span><span id="percent"></span><button id="smaller" title="הקטנת האותיות (Ctrl −)">א−</button><button id="bigger" title="הגדלת האותיות (Ctrl +)">א+</button><button id="flip" title="צבעים, גופן ורוחב">מראה</button></div>
+<div id="menu" role="menu" hidden></div><dialog><div class="row"><h2 id="title"></h2><span class="grow"></span><button id="close" title="סגור"><i data-i="x"></i></button></div><div id="panel"></div></dialog>
+<div id="tip" role="tooltip" hidden></div><div id="acts" role="toolbar" aria-label="פעולות על המילים המסומנות" hidden></div><div id="toast" role="status" hidden></div>
+<script>/*LOGIC*/</script></body></html>

@@ -1,0 +1,24 @@
+[package]
+name="iyun"
+version="1.7.0"
+edition="2021"
+[dependencies]
+rusqlite={version="0.35",features=["bundled"]}
+zstd="0.13"
+serde_json="1"
+regex="1"
+html-escape="0.2"
+# The version Otzaria builds its search index with. Used for reading only.
+tantivy={version="0.26.2",default-features=false,features=["columnar-zstd-compression","zstd-compression","lz4-compression"]}
+[dev-dependencies]
+tantivy={version="0.26.2",default-features=false,features=["columnar-zstd-compression","zstd-compression","lz4-compression","mmap"]}
+[target.'cfg(windows)'.dependencies]
+wry={version="0.52",default-features=false}
+tao="0.34"
+# The versions wry itself is built with.
+webview2-com="0.38"
+windows-core="0.61"
+rfd={version="0.15",default-features=false}
+[profile.release]
+strip=true
+opt-level="s"

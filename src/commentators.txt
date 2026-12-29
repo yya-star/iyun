@@ -1,0 +1,100 @@
+# Name in the text | shown name | short | book title begins with | colour | shape
+Siftei Kohen|שפתי כהן|ש״ך|שפתי כהן|0|plain
+Turei Zahav|טורי זהב|ט״ז|טורי זהב|1|square
+Be'er HaGolah|באר הגולה|באה״ג|באר הגולה|2|round
+Beur HaGra|ביאור הגר״א|הגר״א|ביאור הגרא|3|curly
+Ba'er Hetev|באר היטב|באה״ט|באר היטב|4|box
+Pithei Teshuva|פתחי תשובה|פת״ש|פתחי תשובה|5|line
+Kereti|כרתי|כרתי|כרתי|6|pill
+Peleti|פלתי|פלתי|פלתי|7|angle
+Nekudot HaKesef|נקודות הכסף|נקה״כ|נקודות הכסף|8|dots
+Torat HaShlamim|תורת השלמים|תוה״ש|תורת השלמים|5|double
+|חוות דעת, חידושים|חו״ד ח׳|חוות דעת חדושים|8|pill
+|חוות דעת, ביאורים|חו״ד ב׳|חוות דעת ביאורים|8|box
+Yad Avraham|יד אברהם|יד אברהם|יד אברהם|2|double
+Mishnah Berurah|משנה ברורה|מ״ב|משנה ברורה|0|plain
+Magen Avraham|מגן אברהם|מג״א|מגן אברהם|6|pill
+Eshel Avraham|אשל אברהם|א״א|אשל אברהם|8|angle
+Biur Halacha|ביאור הלכה|בה״ל|ביאור הלכה|3|curly
+Sha'arei Teshuvah|שערי תשובה|שע״ת|שערי תשובה על|5|line
+Chok Yaakov|חק יעקב|ח״י|חק יעקב|7|dots
+Ateret Zekenim|עטרת זקנים|עט״ז|עטרת זקנים|7|double
+Sha'ar HaTziyun|שער הציון|שעה״צ|שער הציון|2|angle
+Kaf HaChayim|כף החיים|כה״ח|כף החיים|1|dots
+Me'irat Einayim|מאירת עיניים|סמ״ע|מאירת עיניים|6|pill
+Ketzot HaChoshen|קצות החושן|קצוה״ח|קצות החושן|1|square
+Netivot HaMishpat, Hidushim|נתיבות המשפט, חידושים|נה״מ ח׳|נתיבות המשפט חידושים|7|angle
+Netivot HaMishpat, Beurim|נתיבות המשפט, ביאורים|נה״מ ב׳|נתיבות המשפט ביאורים|7|double
+Urim VeTumim, Urim|אורים|אורים|אורים ותומים אורים|8|dots
+Urim VeTumim, Tumim|תומים|תומים|אורים ותומים תומים|8|box
+Beit Shmuel|בית שמואל|ב״ש|בית שמואל|0|plain
+Chelkat Mechokek|חלקת מחוקק|ח״מ|חלקת מחוקק|6|pill
+Beit Meir|בית מאיר|בית מאיר|בית מאיר|8|angle
+Beit Yosef|בית יוסף|ב״י|בית יוסף|0|plain
+Bach|ב״ח|ב״ח|בח|1|square
+Prisha|פרישה|פרישה|פרישה|2|round
+Drisha|דרישה|דרישה|דרישה|3|curly
+Darkhei Moshe|דרכי משה|ד״מ|דרכי משה|4|box
+Darchei Moshe|דרכי משה|ד״מ|דרכי משה|4|box
+Hagahot|הגהות|הגהות|-|5|line
+|יכין|יכין|יכין|0|plain
+|בועז|בועז|בועז|1|square
+Binat Adam|בינת אדם|בינ״א|בינת אדם|1|square
+Nishmat Adam|נשמת אדם|נשמ״א|נשמת אדם|0|plain
+Kuntres Acharon|קונטרס אחרון|קו״א|קונטרס אחרון|1|square
+Hagahot HaBach|הגהות הב״ח|הגב״ח|הגהות הבח|1|square
+Hagahot MeAlfas Yashan|הגהות מאלפס ישן|מאלפס ישן|הגהות מאלפס|4|box
+Hagahot Chavot Yair|הגהות חוות יאיר|חו״י|הגהות חוות יאיר|8|dots
+Shiltei HaGiborim|שלטי הגיבורים|שה״ג|שלטי הגיבורים|0|plain
+Chiddushei Anshei Shem|חידושי אנשי שם|חא״ש|חידושי אנשי שם|5|line
+Hasagot HaRa'avad|השגות הראב״ד|ראב״ד|השגות הראבד|3|curly
+Katuv Sham|כתוב שם|כתוב שם|כתוב שם|6|pill
+Rabbeinu Efrayim|רבנו אפרים|רבנו אפרים|רבנו אפרים|7|angle
+Sefer Mitzvot Gadol|סמ״ג|סמ״ג|-|2|round
+Mishneh Torah,*|רמב״ם|רמב״ם|-|6|round
+Shulchan Arukh,*|שולחן ערוך|שו״ע|-|3|square
+Tur|טור|טור|-|7|box
+R' Akiva Eiger|רבי עקיבא איגר|רעק״א|תוספות רבי עקיבא איגר|3|curly
+IkkarTosfotYomTov|עיקר תוספות יום טוב|עתוי״ט|עיקר תוספות יום טוב|0|plain
+Mesorat HaShas|מסורת הש״ס|מסוה״ש|-|4|box
+Korban Netanel|קרבן נתנאל|ק״נ|קרבן נתנאל|0|plain
+Tiferet Shmuel|תפארת שמואל|תפא״ש|תפארת שמואל|2|round
+Haamek Sheilah|העמק שאלה|העמ״ש|העמק שאלה|0|plain
+Sheilat Shalom|שאילת שלום|שא״ש|שאילת שלום|2|round
+Gra's Nuschah|נוסח הגר״א|הגר״א|-|3|curly
+Nuschaot Ktav Yad|נוסחאות כתב יד|כת״י|-|7|dots
+New Nuschah|נוסח אחר|נוסח|-|7|square
+Haggahot R' Yeshaya Berlin|הגהות ר׳ ישעיה ברלין|רי״ב|-|2|round
+Haggahot and Marei Mekomot|הגהות ומראי מקומות|הגהות|-|5|line
+Haggahot|הגהות|הגהות|-|5|line
+Mitzpeh Etan|מצפה איתן|מצפה איתן|-|1|square
+Rishon Letzion|ראשון לציון|ראשל״צ|-|6|pill
+Toafot Re'em|תועפות ראם|תוע״ר|תועפות ראם|0|plain
+Lishkat HaSofer|לשכת הסופר|לשה״ס|לשכת הסופר|0|plain
+Netiv Chesed|נתיב חסד|נתי״ח|נתיב חסד|0|plain
+Sela HaMachlakot|סלע המחלקות|סלע|סלע המחלקות|0|plain
+Mekor Mayim Chayim|מקור מים חיים|ממ״ח|מקור מים חיים|0|plain
+Beur HaRe'em|ביאור הרא״ם|רא״ם|ביאור הראם|0|plain
+Mechokekei Yehudah; Karnei Ohr|קרני אור|קרני אור|מחוקקי יהודה|2|round
+Mechokekei Yehudah; Yahel Ohr|יהל אור|יהל אור|מחוקקי יהודה|0|plain
+Mishbetzot Zahav|משבצות זהב|מש״ז|פרי מגדים משבצות|4|dots
+Siftei Daat|שפתי דעת|שפ״ד|פרי מגדים שפתי דעת|4|double
+Mystery*|ציון שמקורו לא צוין במאגר|?|-|8|round
+Variants|חילופי נוסחאות|נוסח|-|7|square
+Endnotes|הערות|הערה|-|8|round
+Notes*|הערות|הערה|-|8|round
+Haggahot *|הגהות|הגהות|-|5|line
+Hagahot *|הגהות|הגהות|-|5|line
+Publisher's *|הגהות המוציא לאור|הגהות|-|5|line
+Rashi|רש״י|רש״י|רשי|0|plain
+Tosafot|תוספות|תוס׳|תוספות|1|square
+Tosafos|תוספות|תוס׳|-|1|square
+Rosh|רא״ש|רא״ש|-|2|round
+Rif|רי״ף|רי״ף|-|3|curly
+Shach|שפתי כהן|ש״ך|שפתי כהן|0|plain
+Taz|טורי זהב|ט״ז|טורי זהב|1|square
+Biur HaGra|ביאור הגר״א|הגר״א|ביאור הגרא|3|curly
+Bayit Chadash|ב״ח|ב״ח|בח|1|square
+Peri Megadim|פרי מגדים|פמ״ג|פרי מגדים|4|dots
+Pri Megadim|פרי מגדים|פמ״ג|פרי מגדים|4|dots
+Chiddushei Rabbi Akiva Eiger|רבי עקיבא איגר|רעק״א|-|3|curly
