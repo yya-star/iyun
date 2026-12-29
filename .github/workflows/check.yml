@@ -44,6 +44,8 @@ jobs:
           PYTHONIOENCODING: utf-8
         run: python tests/check.py
       - name: Measure twelve tabs
+        # Measured also when a test failed: the numbers do not depend on it.
+        if: ${{ !cancelled() }}
         continue-on-error: true
         env:
           PYTHONIOENCODING: utf-8
@@ -59,8 +61,10 @@ jobs:
           }
           makensis /DEXE=target\release\iyun.exe installer.nsi
       - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
         with:
           name: iyun-windows
+          if-no-files-found: ignore
           path: |
             target/release/iyun.exe
             Iyun-*-Setup.exe
