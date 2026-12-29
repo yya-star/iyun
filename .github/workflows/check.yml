@@ -1,9 +1,12 @@
-# The same check as `python tests/check.py`, on Windows, for every push and
-# pull request: Rust tests, interface tests in a simulated page and in
+# The same check as `python tests/check.py`, on Windows, for the main branch
+# and pull requests: Rust tests, interface tests in a simulated page and in
 # Chromium, then the release build and the installer.
 name: check
 on:
+  # Pushes to the main branch, and every pull request: a branch with a pull
+  # request is checked once for each push, not twice.
   push:
+    branches: [main]
   pull_request:
   workflow_dispatch:
 # A newer push stops the run of the one before it on the same branch.
