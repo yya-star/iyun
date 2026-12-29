@@ -255,6 +255,19 @@ test("two columns: opening words stand out and are marked in the source", async 
   ok(!p.$("#glosses .opening") && !p.eval("columnLinks.length"), "the usual way again, nothing marked");
 }, { sql: commented });
 
+// The clean reading of the commentaries is on by default, and its setting
+// takes it away. (Its look is checked in Chromium, in tests/quiet.py.)
+test("the clean reading of the commentaries has a setting", async (p) => {
+  await p.openRef("יוד קי ג-ה");
+  ok(p.d.body.classList.contains("quietGlosses"), "on by default");
+  p.eval("setOption(OPTIONS.find(o=>o.key==='quietGlosses'),false)");
+  await p.settle();
+  ok(!p.d.body.classList.contains("quietGlosses"), "off with the setting");
+  p.key("F7");
+  await p.settle();
+  ok(p.$("#glosses .gloss .refs button"), "the links to the lines are still made");
+});
+
 // Every command that the list of all commands (Ctrl+K) offers runs without an
 // error, with a source open, with the side strips (as most people have them)
 // and without them. A command may open a dialog or a pane; it is closed again

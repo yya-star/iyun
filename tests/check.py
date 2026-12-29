@@ -67,7 +67,7 @@ def main():
         if why:
             not_run("interface tests, Chromium", why)
         else:
-            for name in ["regressions.py", "interface.py", "reading.py", "columns.py"]:
+            for name in ["regressions.py", "interface.py", "reading.py", "columns.py", "quiet.py"]:
                 step("Chromium: " + name, [sys.executable, str(tests / name)], cwd=tests)
     print("\n=== Summary")
     for name, outcome, took in results:

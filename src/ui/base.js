@@ -106,6 +106,7 @@ let prefs = {
   pdfText: true,
   dailyBackups: true,
   columns: false,
+  quietGlosses: true,
   history: [],
   saved: [],
   sets: [],

@@ -3431,3 +3431,36 @@ body:has(#walk:not([hidden])) #toast {
   color: var(--accent);
   text-decoration: underline;
 }
+
+/* A clean reading of the commentaries (settings: תצוגה נקייה של המפרשים). The
+   place of a comment, its number, the lines it is on and the copy button stand
+   over the corner of the comment only while the mouse or the keyboard is on
+   it, so that the text itself never moves. */
+.quietGlosses #glosses .gloss {
+  position: relative;
+}
+.quietGlosses #glosses .gloss > .row,
+.quietGlosses #glosses .gloss > .refs {
+  position: absolute;
+  inset-inline-end: 2px;
+  float: none;
+  margin: 0;
+  padding: 1px 4px;
+  border-radius: 6px;
+  background: var(--paper);
+  box-shadow: 0 1px 4px #0002;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.12s;
+  z-index: 2;
+}
+.quietGlosses #glosses .gloss > .row {
+  top: 0;
+}
+.quietGlosses #glosses .gloss > .refs {
+  bottom: 0;
+}
+.quietGlosses #glosses .gloss:is(:hover, :focus-within) > :is(.row, .refs) {
+  opacity: 1;
+  pointer-events: auto;
+}
