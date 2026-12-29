@@ -112,7 +112,7 @@ def checks(tmp,scenario,page_file,ipc):
   page.keyboard.press('F6');assert 'בַּסִּימָן' in page.inner_text('#pairBody')
   page.click('#pairTools button:first-child');page.wait_for_selector('article h2:has-text("טור")')
   page.click('#parallelBtn');page.wait_for_selector('#pairHeading:has-text("שולחן")')
-  page.keyboard.press('F4');page.click('#dockAll');page.wait_for_selector('#openBook + .tree > details');assert page.locator('.tree').nth(1).locator('> details').count()==5
+  page.keyboard.press('F4');page.click('#dockAll');page.wait_for_selector('#openBook + .tree > details');assert page.locator('.tree').nth(2).locator('> details').count()==5  # since 1.9 the search in the table of contents is the first .tree
   page.wait_for_selector('.tree:last-child > details:has-text("כל הספרייה")')
   page.click('#openBook + .tree > details:first-child > summary');page.click('#openBook + .tree details details > summary >> nth=0')
   page.wait_for_selector('#openBook + .tree .treeRows button');page.screenshot(path=str(tmp/'tree4.png'))
