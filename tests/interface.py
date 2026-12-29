@@ -9,6 +9,11 @@ def run(tmp, scenario=None):
  page_file=sample.page(tmp)
  engine=sample.Engine(tmp)
  ipc=engine.line
+ try:
+  checks(tmp,scenario,page_file,ipc)
+ finally:
+  engine.close()
+def checks(tmp,scenario,page_file,ipc):
  with sync_playwright() as p:
   browser=sample.launch(p)
   page=browser.new_page(viewport={'width':1080,'height':760});page.set_default_timeout(3000)
@@ -17,15 +22,16 @@ def run(tmp, scenario=None):
   page.expose_function('bridge',ipc)
   page.add_init_script("window.ipc={postMessage:s=>window.bridge(s).then(window.receive)}")
   page.goto(page_file.as_uri());page.wait_for_selector('#connect.on')
-  # The lists are checked in dialogs, as they are without the side strips.
-  page.evaluate("prefs.rails=false;prefs.right=null;restoreSides();save()")
+  # These tests were written for the interface style "עיון", whose buttons
+  # stand in the reading bar. The lists are checked in dialogs, as they are
+  # without the side strips.
+  page.evaluate("chooseShell('iyun');prefs.rails=false;prefs.right=null;restoreSides();save()")
   if scenario:
    try:
     scenario.check(page)
     assert not errors,errors
    finally:
     browser.close()
-    engine.close()
    return
   page.screenshot(path=str(tmp/'iy-home.png'))
   page.fill('#q','יוד קי ג-ה');page.wait_for_selector('#info:not(:empty)');page.press('#q','Enter')
@@ -142,7 +148,6 @@ def run(tmp, scenario=None):
   page.click('#connect');page.click('#panel button:has-text("בדיקת זיהוי הטור")');page.wait_for_selector('#panel:has-text("ספר נפרד")')
   assert not errors,errors
   browser.close()
- engine.close()
  print('Interface passed')
 if __name__=='__main__':
  with tempfile.TemporaryDirectory() as t:run(Path(t))

@@ -136,11 +136,13 @@ class Page {
       await this.wait(15);
     }
   }
-  /** Waits until the engine has answered everything asked of it. */
+  /** Waits until the engine has answered everything asked of it. An answer
+   *  that does not come in 8 seconds fails the test. */
   async settle() {
-    await this.wait(30);
-    await this.until(() => this.eval("!requests.size"), "answers", 8000).catch(() => {});
-    await this.wait(30);
+    for (let i = 0; i < 2; i++) {
+      await this.wait(30);
+      await this.until(() => this.eval("!requests.size"), "the engine to answer", 8000);
+    }
   }
   click(s) {
     const el = typeof s === "string" ? this.$(s) : s;

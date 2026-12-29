@@ -22,7 +22,10 @@ results = []
 def step(name, cmd, cwd=root):
     print(f"\n=== {name}: {' '.join(map(str, cmd))}", flush=True)
     start = time.time()
-    code = subprocess.call(cmd, cwd=cwd)
+    try:
+        code = subprocess.call(cmd, cwd=cwd, timeout=30 * 60)
+    except subprocess.TimeoutExpired:
+        code = "timeout"
     took = time.time() - start
     results.append((name, "passed" if code == 0 else f"FAILED ({code})", took))
     return code == 0

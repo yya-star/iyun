@@ -76,7 +76,8 @@ def storage(tmp):
    out=request(a,'open',q='טור יוד קי')
    assert out.get('lines')==['YD1','YD2'],(state,out)
   print('Storage and Tur regressions passed')
- finally:a.terminate();b.terminate()
+ finally:
+  for x in (a,b):x.terminate();x.wait()
 with tempfile.TemporaryDirectory() as folder:
  tmp=Path(folder);ui(tmp)
  storage(tmp)
