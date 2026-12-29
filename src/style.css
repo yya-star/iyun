@@ -3464,3 +3464,43 @@ body:has(#walk:not([hidden])) #toast {
   opacity: 1;
   pointer-events: auto;
 }
+
+/* The word "מסונכרן" beside the icon of each commentator only when the
+   setting asks for it; otherwise a small icon alone, with its title. */
+body:not(.followWords) #spread .followToggle .followWord {
+  display: none;
+}
+body.reading:not(.followWords) #spread button.followToggle {
+  padding: 2px;
+  border-radius: 50%;
+}
+/* Names under the icons of the side strips (settings: סרגלי צד עם שמות). */
+body.railNames:not([data-shell="cards"]) .rail {
+  width: 64px;
+}
+body.railNames:not([data-shell="cards"]) .rail button {
+  width: 56px;
+  height: auto;
+  min-height: 40px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 3px 0;
+}
+body.railNames:not([data-shell="cards"]) .railName {
+  display: block;
+  font-size: 11.5px;
+  line-height: 1.2;
+}
+/* All the commentators one after another, with one scroll for all of them
+   (settings: כל המפרשים בגלילה אחת). */
+.oneScroll #spread #glosses > .readingBook {
+  flex: none;
+  max-height: none;
+}
+.oneScroll #spread #glosses .readingText {
+  overflow: visible;
+}
+.oneScroll #spread #glosses :is(.readingLocate, .followToggle) {
+  display: none !important;
+}

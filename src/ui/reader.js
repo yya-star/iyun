@@ -18,6 +18,9 @@ function apply() {
   document.body.classList.toggle("flow", prefs.flow);
   document.body.classList.toggle("columns", !!prefs.columns);
   document.body.classList.toggle("quietGlosses", !!prefs.quietGlosses);
+  document.body.classList.toggle("followWords", !!prefs.followWords);
+  document.body.classList.toggle("railNames", !!prefs.railNames);
+  document.body.classList.toggle("oneScroll", !!prefs.oneScroll);
   id("markers").textContent = markerLabels[prefs.markers] + " ▾";
   id("points").textContent =
     { source: "ניקוד", vowels: "בלי טעמים", plain: "בלי ניקוד" }[prefs.marks] +

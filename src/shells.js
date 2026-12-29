@@ -424,7 +424,9 @@ function drawShell() {
   }
 }
 // How wide the strips are.
-const stripWidth = () => ({ cards: innerWidth < 940 ? 64 : 84 })[shellName()] ?? 40;
+// With names under the icons (settings: סרגלי צד עם שמות) the strips are wider.
+const stripWidth = () =>
+  ({ cards: innerWidth < 940 ? 64 : 84 })[shellName()] ?? (prefs.railNames ? 64 : 40);
 // Header changes are batched by scheduleReader in ui.js.
 for (const [el, what] of [
   [id("bookmark"), "class"],

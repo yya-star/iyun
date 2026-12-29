@@ -268,6 +268,27 @@ test("the clean reading of the commentaries has a setting", async (p) => {
   ok(p.$("#glosses .gloss .refs button"), "the links to the lines are still made");
 });
 
+// Three settings of the view: the word beside the sync icon, names on the
+// side strips, and one scroll for all the commentators. (Their look is
+// checked in Chromium, in tests/views.py.)
+test("settings of the view: sync word, strip names, one scroll", async (p) => {
+  await p.openRef("יוד קי ג-ה");
+  p.key("F7");
+  await p.settle();
+  const toggle = p.$("#glosses .followToggle");
+  ok(toggle && toggle.querySelector(".followWord"), "the sync word is kept beside the icon");
+  ok(toggle.title, "the icon has its title");
+  const set = (k, v) => p.eval(`setOption(OPTIONS.find(o=>o.key==='${k}'),${v})`);
+  ok(!p.d.body.classList.contains("followWords"), "only the icon by default");
+  set("followWords", true);
+  ok(p.d.body.classList.contains("followWords"), "the word with the setting");
+  const narrow = p.eval("stripWidth()");
+  set("railNames", true);
+  ok(p.d.body.classList.contains("railNames") && p.eval("stripWidth()") > narrow, "wider strips with names");
+  set("oneScroll", true);
+  ok(p.d.body.classList.contains("oneScroll"), "one scroll for all the commentators");
+});
+
 // Every command that the list of all commands (Ctrl+K) offers runs without an
 // error, with a source open, with the side strips (as most people have them)
 // and without them. A command may open a dialog or a pane; it is closed again
