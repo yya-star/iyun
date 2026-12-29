@@ -1,6 +1,7 @@
 """Small changes of the view, with the real layout of Chromium: the icon of
-the sync of each commentator, names on the side strips, and all the
-commentators in one scroll. Run after cargo build, like interface.py."""
+the sync of each commentator, names on the side strips, all the
+commentators in one scroll, a commentator under the source, the classic
+top bar with names, and the wide page for writing a note. Run after cargo build, like interface.py."""
 import sys, tempfile
 from pathlib import Path
 from interface import run
@@ -43,6 +44,33 @@ def check(page):
     assert page.locator("#railR .railName").first.is_visible()
     assert page.locator("#railR").bounding_box()["width"] > narrow
     assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
+    # A commentator under the source, the other in the pane.
+    page.evaluate("current().which='all';drawGlosses(current())")
+    first = page.evaluate("selected(current())[0].title")
+    page.evaluate("t=>{layout(current()).below=[t];drawGlosses(current())}", first)
+    page.wait_for_selector("#belowSource .belowGroup")
+    assert page.locator("#belowSource .belowGroup").is_visible()
+    src = page.locator("article section").last.bounding_box()
+    below = page.locator("#belowSource").bounding_box()
+    assert below["y"] >= src["y"] + src["height"] - 2
+    page.evaluate("layout(current()).below=[];drawGlosses(current())")
+    # The classic top bar with names, and a command added to it.
+    page.evaluate("chooseShell('classic')")
+    page.wait_for_selector("#bar button")
+    icon = page.locator('#bar [data-bar="copy"]').bounding_box()["width"]
+    page.evaluate("prefs.barOrder=[...barOrder(),'cmd:studySets'];setOption(OPTIONS.find(o=>o.key==='barNames'),true)")
+    page.wait_for_timeout(100)
+    assert page.locator('#bar [data-bar="copy"] .barName').is_visible()
+    assert page.locator('#bar [data-bar="copy"]').bounding_box()["width"] > icon + 10
+    assert page.locator('#bar [data-bar="cmd:studySets"]').is_visible()
+    # The wide page for writing a note.
+    page.keyboard.press("Control+m")
+    page.wait_for_selector(".noteTools")
+    page.locator(".noteTools button", has_text="כתיבה רחבה").click()
+    page.wait_for_selector("dialog.writing .noteForm.wide textarea")
+    area = page.locator("dialog.writing textarea").bounding_box()
+    assert area["height"] > 300 and area["width"] > 600, area
+    page.evaluate("draft=null;dialog.close()")
     print("Views passed")
 
 
