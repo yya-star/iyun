@@ -847,7 +847,7 @@ fn find_index(db: &Path) -> Option<PathBuf> {
     let chosen = std::fs::read_to_string(remembered())
         .ok()
         .map(|s| PathBuf::from(s.trim()));
-    let home = std::env::var_os("APPDATA").map(|p| PathBuf::from(p).join("otzaria").join("index"));
+    let home = Some(crate::appdata().join("otzaria").join("index"));
     let near = db.ancestors().skip(1).take(2).map(|p| p.join("index"));
     chosen
         .into_iter()

@@ -111,11 +111,7 @@ fn homes(db: &Path) -> Vec<PathBuf> {
         .take(2)
         .map(|p| p.join("databases"))
         .collect::<Vec<_>>();
-    // Tests do not depend on what is on the computer.
-    std::env::var_os("APPDATA")
-        .filter(|_| !cfg!(test))
-        .map(|p| PathBuf::from(p).join("otzaria").join("databases"))
-        .into_iter()
+    std::iter::once(crate::appdata().join("otzaria").join("databases"))
         .chain(near)
         .collect()
 }

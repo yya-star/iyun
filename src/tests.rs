@@ -1,5 +1,26 @@
 use super::*;
 use rusqlite::Connection;
+/// The %APPDATA% of the tests: an empty folder of this run, so that nothing
+/// on the computer of whoever runs them is read or written.
+pub fn appdata() -> PathBuf {
+    static DIR: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+    DIR.get_or_init(|| {
+        let dir = std::env::temp_dir().join(format!("iyun-appdata-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    })
+    .clone()
+}
+#[test]
+fn tests_have_their_own_appdata() {
+    let own = appdata();
+    assert!(own.starts_with(std::env::temp_dir()));
+    assert!(config().starts_with(&own));
+    if let Some(real) = std::env::var_os("APPDATA") {
+        assert!(!config().starts_with(PathBuf::from(real)));
+    }
+}
 fn books() -> Vec<Book> {
     catalog(&[(3, norm("משנה תורה, הלכות שבת"))])
 }
@@ -594,14 +615,8 @@ fn words_through_a_foreign_index() {
         w.find(&lib, None, &path, &m)
     };
     let mut words = crate::words::Words::default();
-    // Another index may stand in the usual place on the computer of a reader.
-    if !std::path::Path::new(&std::env::var("APPDATA").unwrap_or_default())
-        .join("otzaria/index/meta.json")
-        .exists()
-    {
-        let e = ask(&mut words, "שולחן", json!({})).unwrap_err().to_string();
-        assert_eq!(e, crate::words::MISSING);
-    }
+    let e = ask(&mut words, "שולחן", json!({})).unwrap_err().to_string();
+    assert_eq!(e, crate::words::MISSING);
     let mut s = Schema::builder();
     let text = s.add_text_field("text", TEXT);
     let title = s.add_text_field("title", STRING | FAST);

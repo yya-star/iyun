@@ -34,8 +34,17 @@ fn asked_to_open() -> Option<String> {
     let mut args = std::env::args().skip(1);
     (args.next()? == "--open").then(|| args.next()).flatten()
 }
-fn config() -> PathBuf {
+/// %APPDATA%. The tests of the engine have a folder of their own instead, so
+/// that they never read or write the settings, notes or index of whoever runs
+/// them.
+pub fn appdata() -> PathBuf {
+    #[cfg(test)]
+    return tests::appdata();
+    #[cfg(not(test))]
     PathBuf::from(std::env::var_os("APPDATA").unwrap_or_default())
+}
+fn config() -> PathBuf {
+    appdata()
         .join("Iyun")
         .join("library.txt")
 }
@@ -44,7 +53,7 @@ fn discover() -> Vec<PathBuf> {
     if let Ok(t) = std::fs::read_to_string(config()) {
         v.push(PathBuf::from(t.trim()))
     }
-    let root = PathBuf::from(std::env::var_os("APPDATA").unwrap_or_default()).join("otzaria");
+    let root = appdata().join("otzaria");
     for (file, k) in [
         ("otzaria_capabilities.json", "libraryDbPath"),
         ("shared_preferences.json", "flutter.key-library-path"),
