@@ -684,6 +684,7 @@ function actions() {
       ["הערות אישיות", allNotes],
       ["ייצוא ההערות ל־Word", () => (Object.keys(prefs.notes).length ? exportForm() : notice("אין הערות"))],
       ["סדרי לימוד", studySets],
+      ...(prefs.dailyBackups ? [["גיבויים יומיים של ההערות", dailyBackups]] : []),
       ["פתיחה מחדש של לשונית שנסגרה", reopenTab, "Ctrl+Shift+T"],
       ["הדף היומי", () => id("daily").click()],
       ["הגדרות", () => settings()],

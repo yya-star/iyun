@@ -26,6 +26,19 @@ test("no two functions of the page have the same name", async (p) => {
   ok(!twice.length, "names that come twice: " + twice.join(", "));
 });
 
+// The catalog of features (docs/catalog.md) names every command of the list
+// of all commands and every setting, so that it can not fall behind the code.
+test("the catalog names every command and every setting", async (p) => {
+  const fs = require("fs"),
+    path = require("path");
+  const catalog = fs.readFileSync(path.join(__dirname, "..", "..", "docs", "catalog.md"), "utf8");
+  await p.openRef("יוד קי ג-ה");
+  const names = p.eval("actions().map(a=>a[0]).filter(n=>!/^(לשונית|ממשק|צבע|הגדרה|הפעלה|כיבוי): /.test(n))");
+  const keys = p.eval("OPTIONS.map(o=>o.key)");
+  const missing = [...names.filter((n) => !catalog.includes("| " + n + " |")), ...keys.filter((k) => !catalog.includes("`" + k + "`"))];
+  ok(!missing.length, "not in docs/catalog.md: " + missing.join(", "));
+});
+
 test("the page connects to the sample library", async (p) => {
   ok(p.$("#connect.on"), "the library button is lit");
   ok(!p.$("#home").hidden, "the home button is there");
