@@ -29,6 +29,35 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 /// Whether the size and place of the window are written down.
 static KEEP: AtomicBool = AtomicBool::new(true);
+/// Set when the engine answers tests over standard input. Then it shows no
+/// file dialog and starts no window or other program: a dialog that nobody
+/// sees would hold the tests forever, and a test must not open programs on
+/// the computer of whoever runs it.
+pub static TESTING: AtomicBool = AtomicBool::new(false);
+/// A file dialog of Windows, which under test answers as if cancelled.
+#[cfg(windows)]
+struct Dialog(Option<rfd::FileDialog>);
+#[cfg(windows)]
+impl Dialog {
+    fn new() -> Self {
+        Self((!TESTING.load(Relaxed)).then(rfd::FileDialog::new))
+    }
+    fn set_file_name(self, name: &str) -> Self {
+        Self(self.0.map(|d| d.set_file_name(name)))
+    }
+    fn add_filter(self, name: &str, ext: &[&str]) -> Self {
+        Self(self.0.map(|d| d.add_filter(name, ext)))
+    }
+    fn save_file(self) -> Option<PathBuf> {
+        self.0?.save_file()
+    }
+    fn pick_file(self) -> Option<PathBuf> {
+        self.0?.pick_file()
+    }
+    fn pick_folder(self) -> Option<PathBuf> {
+        self.0?.pick_folder()
+    }
+}
 /// A window which was opened from another one, for one source.
 fn asked_to_open() -> Option<String> {
     let mut args = std::env::args().skip(1);
@@ -157,7 +186,7 @@ impl App {
                 let text = msg["text"].as_str().ok_or("אין מה לשמור")?;
                 let name = msg["name"].as_str().unwrap_or("iyun.json");
                 #[cfg(windows)]
-                if let Some(path) = rfd::FileDialog::new().set_file_name(name).save_file() {
+                if let Some(path) = Dialog::new().set_file_name(name).save_file() {
                     std::fs::write(&path, text)?;
                     return Ok(json!({"saved":path}));
                 }
@@ -167,7 +196,7 @@ impl App {
             }
             Some("import") => {
                 #[cfg(windows)]
-                if let Some(path) = rfd::FileDialog::new()
+                if let Some(path) = Dialog::new()
                     .add_filter("עיון", &["json"])
                     .pick_file()
                 {
@@ -188,7 +217,7 @@ impl App {
             }
             Some("wordsPlace") => {
                 #[cfg(windows)]
-                if let Some(dir) = rfd::FileDialog::new().pick_folder() {
+                if let Some(dir) = Dialog::new().pick_folder() {
                     self.words.choose(&dir)?;
                     return Ok(json!({"ok":true}));
                 }
@@ -203,7 +232,7 @@ impl App {
                     msg["justify"].as_bool().unwrap_or(false),
                 );
                 #[cfg(windows)]
-                if let Some(path) = rfd::FileDialog::new()
+                if let Some(path) = Dialog::new()
                     .add_filter("Word", &["docx"])
                     .set_file_name(msg["name"].as_str().unwrap_or("iyun.docx"))
                     .save_file()
@@ -220,7 +249,7 @@ impl App {
             Some("ktav") => {
                 let text = msg["text"].as_str().ok_or("אין מה לשמור")?;
                 #[cfg(windows)]
-                if let Some(path) = rfd::FileDialog::new()
+                if let Some(path) = Dialog::new()
                     .add_filter("רושם", &["ktav"])
                     .set_file_name(msg["name"].as_str().unwrap_or("iyun.ktav"))
                     .save_file()
@@ -236,7 +265,7 @@ impl App {
             // Only the place is chosen here. The window itself writes the page.
             Some("pdf") => {
                 #[cfg(windows)]
-                if let Some(path) = rfd::FileDialog::new()
+                if let Some(path) = Dialog::new()
                     .add_filter("PDF", &["pdf"])
                     .set_file_name(msg["name"].as_str().unwrap_or("iyun.pdf"))
                     .save_file()
@@ -340,7 +369,7 @@ impl App {
                     let _ = std::fs::remove_file(own::chosen_file());
                 } else if msg["ask"] != true {
                     #[cfg(windows)]
-                    match rfd::FileDialog::new().pick_folder() {
+                    match Dialog::new().pick_folder() {
                         Some(dir) => {
                             let file = own::chosen_file();
                             std::fs::create_dir_all(file.parent().unwrap())?;
@@ -394,6 +423,9 @@ impl App {
             }
             // Another window of this program, with one source open in it.
             Some("window") => {
+                if TESTING.load(Relaxed) {
+                    return Ok(json!({"ok":true}));
+                }
                 std::process::Command::new(std::env::current_exe()?)
                     .args(["--open", q])
                     .spawn()?;
@@ -478,7 +510,7 @@ impl App {
             }
             Some("pick") => {
                 #[cfg(windows)]
-                if let Some(path) = rfd::FileDialog::new()
+                if let Some(path) = Dialog::new()
                     .add_filter("Otzaria", &["db"])
                     .pick_file()
                 {
@@ -918,6 +950,7 @@ fn serve() -> bool {
     if std::env::args().nth(1).as_deref() != Some("--ipc") {
         return false;
     }
+    TESTING.store(true, Relaxed);
     let mut app = App::default();
     use std::io::BufRead;
     for line in std::io::stdin().lock().lines().map_while(Result::ok) {
