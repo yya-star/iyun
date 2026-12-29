@@ -1074,7 +1074,7 @@ impl Words {
         }
         let next = (from + items.len() < page.len()).then_some(from + items.len());
         Ok(
-            json!({"items":items,"next":next,"total":page.len(),"parts":parts,"path":path,"absent":o.absent,"unread":o.unread,"ownOnly":o.searcher.is_none()}),
+            json!({"items":items,"next":next,"total":page.len(),"parts":parts,"path":path,"absent":o.absent,"unread":o.unread,"ownOnly":o.searcher.is_none(),"noText":own.map_or(0,|o|o.scanned_books().len())}),
         )
     }
 }

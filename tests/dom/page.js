@@ -33,7 +33,10 @@ function profile() {
 function ownFolder(tmp, files) {
   const dir = path.join(tmp, "mine");
   fs.mkdirSync(dir, { recursive: true });
-  for (const [name, text] of Object.entries(files)) fs.writeFileSync(path.join(dir, name), text);
+  // A file is given by its text, or as { copy: "tests/data/..." }.
+  for (const [name, text] of Object.entries(files))
+    if (text.copy) fs.copyFileSync(path.join(root, text.copy), path.join(dir, name));
+    else fs.writeFileSync(path.join(dir, name), text);
   fs.mkdirSync(path.join(tmp, "Iyun"), { recursive: true });
   fs.writeFileSync(path.join(tmp, "Iyun", "own.txt"), dir);
   return dir;

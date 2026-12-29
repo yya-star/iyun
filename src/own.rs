@@ -54,7 +54,18 @@ impl Source {
             return Ok((rows, refs));
         }
         let rows = match self.kind {
-            Kind::Pdf => return Err(Box::new(Outside { bid })),
+            Kind::Pdf => {
+                use std::sync::atomic::Ordering::Relaxed;
+                if !crate::PDF_TEXT.load(Relaxed) || scanned(&self.path, now) {
+                    return Err(Box::new(Outside { bid }));
+                }
+                let pages = crate::pdf::text_of(&self.path)?;
+                if !crate::pdf::has_text(&pages) {
+                    remember_scanned(&self.path, now);
+                    return Err(Box::new(Outside { bid }));
+                }
+                files::pages(&pages)
+            }
             Kind::Read => files::read(&self.path)?,
             Kind::Cached => {
                 let ext = files::extension(&self.path);
@@ -85,6 +96,34 @@ impl std::fmt::Display for Outside {
     }
 }
 impl std::error::Error for Outside {}
+
+/// Scanned PDF files, which have only pictures and no text. They are written
+/// down by size and time, so that they are not read again in vain.
+fn scanned_list() -> PathBuf {
+    crate::config().with_file_name("scanned.txt")
+}
+fn scanned_line(path: &Path, (size, time): (u64, i64)) -> String {
+    format!("{size}\t{time}\t{}", path.display())
+}
+fn scanned(path: &Path, now: (u64, i64)) -> bool {
+    let line = scanned_line(path, now);
+    std::fs::read_to_string(scanned_list()).is_ok_and(|t| t.lines().any(|l| l == line))
+}
+fn remember_scanned(path: &Path, now: (u64, i64)) {
+    let file = scanned_list();
+    let mut list = std::fs::read_to_string(&file).unwrap_or_default();
+    // Only files that are still there, so that the list does not grow forever.
+    list = list
+        .lines()
+        .filter(|l| l.splitn(3, '\t').nth(2).is_some_and(|p| Path::new(p).is_file()))
+        .filter(|l| !l.ends_with(&format!("\t{}", path.display())))
+        .map(|l| format!("{l}\n"))
+        .collect();
+    list += &scanned_line(path, now);
+    list.push('\n');
+    let _ = std::fs::create_dir_all(file.parent().unwrap());
+    let _ = std::fs::write(file, list);
+}
 
 pub fn chosen_file() -> PathBuf {
     crate::config().with_file_name("own.txt")
@@ -470,15 +509,46 @@ impl Library {
         all.sort_unstable();
         hash(all)
     }
+    /// The books that are PDF files without text, as far as is known now.
+    pub fn scanned_books(&self) -> HashSet<i64> {
+        let Some(files) = &self.files else { return HashSet::new() };
+        let known = std::fs::read_to_string(scanned_list()).unwrap_or_default();
+        if known.is_empty() {
+            return HashSet::new();
+        }
+        let known = known.lines().collect::<HashSet<_>>();
+        let list = files.list.borrow();
+        list.iter()
+            .filter(|(_, s)| s.kind == Kind::Pdf)
+            .filter(|(_, s)| mark(&s.path).is_some_and(|now| known.contains(scanned_line(&s.path, now).as_str())))
+            .map(|(bid, _)| *bid)
+            .collect()
+    }
+    /// Notes the scanned PDF files among the books of a list of the shelf.
+    pub fn note_scanned(&self, v: &mut serde_json::Value) {
+        let scanned = self.scanned_books();
+        for b in v["books"].as_array_mut().into_iter().flatten() {
+            if b[0].as_i64().is_some_and(|bid| scanned.contains(&bid)) {
+                if let Some(b) = b.as_array_mut() {
+                    b.push("ללא טקסט".into())
+                }
+            }
+        }
+    }
     /// The text of a book for searching: each line, and then its notes. It is
-    /// read without being kept here.
+    /// read without being kept here. A PDF file without text, or when PDF
+    /// files are not read, has no lines.
     pub(crate) fn own_lines(&self, bid: i64) -> Result<Vec<(u32, String)>> {
         let files = self.files.as_ref().ok_or("אין ספרים אישיים")?;
         let list = files.list.borrow();
         let s = list.get(&bid).ok_or("הספר אינו במאגר")?;
         let now = mark(s.watched()).ok_or("הקובץ אינו במקומו")?;
+        let rows = match s.rows(bid, &files.caches, now) {
+            Err(e) if e.is::<Outside>() => return Ok(vec![]),
+            r => r?.0,
+        };
         let mut out = vec![];
-        for (i, r) in s.rows(bid, &files.caches, now)?.0.into_iter().enumerate() {
+        for (i, r) in rows.into_iter().enumerate() {
             out.push((i as u32, clean(&r.html)));
             out.extend(r.notes.iter().map(|n| (i as u32, clean(&n.1))))
         }
@@ -760,6 +830,55 @@ mod tests {
         assert_eq!(within.unwrap_err().to_string(), crate::words::MISSING);
         CHOSEN.with(|c| *c.borrow_mut() = None);
         drop(app);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+    #[test]
+    fn pdf_files_by_page() {
+        // A PDF with text is searched, and a hit is named by its page. A
+        // scanned one has no lines, opens in another program and is noted.
+        let dir = library("pdf");
+        let data = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/data/pdf");
+        for f in ["mixed.pdf", "scanned.pdf"] {
+            std::fs::copy(data.join(f), dir.join("mine").join(f)).unwrap();
+        }
+        CHOSEN.with(|c| *c.borrow_mut() = Some(dir.join("mine")));
+        let mut app = App::default();
+        app.load(dir.join("seforim.db"), false).unwrap();
+        let r = app.request(json!({"op":"words","q":"בדף"})).unwrap();
+        assert_eq!(r["total"], 1, "{r}");
+        assert_eq!(r["items"][0]["ref"], "mixed, עמוד 3", "{r}");
+        let r = app.request(json!({"op":"words","q":"השמים"})).unwrap();
+        assert_eq!(r["items"][0]["ref"], "mixed, עמוד 1", "{r}");
+        assert_eq!(r["noText"], 1, "{r}");
+        let text = app.request(json!({"q":"mixed"})).unwrap();
+        assert!(text["lines"].to_string().contains("פרק 12 בדף abc סוף"), "{text}");
+        let opened = app.request(json!({"q":"scanned"}));
+        assert!(opened.unwrap_err().is::<Outside>());
+        // The whole tree of the own books, branch by branch.
+        let mut notes = vec![];
+        let mut open = vec![json!({"op":"browse"})];
+        while let Some(ask) = open.pop() {
+            let r = app.request(ask).unwrap();
+            for c in r["cats"].as_array().unwrap() {
+                if c[0].as_i64().is_some_and(|id| id < 0) {
+                    open.push(json!({"op":"browse","cat":c[0]}))
+                }
+            }
+            for b in r["books"].as_array().unwrap() {
+                notes.push((b[1].as_str().unwrap().to_string(), b.get(2).cloned()))
+            }
+        }
+        assert!(notes.contains(&("scanned".into(), Some(json!("ללא טקסט")))), "{notes:?}");
+        assert!(notes.contains(&("mixed".into(), None)), "{notes:?}");
+        // With the setting off, PDF files are not read, as before.
+        crate::PDF_TEXT.store(false, std::sync::atomic::Ordering::Relaxed);
+        let mut again = App::default();
+        again.load(dir.join("seforim.db"), false).unwrap();
+        let off = again.request(json!({"op":"words","q":"בדף"})).unwrap();
+        crate::PDF_TEXT.store(true, std::sync::atomic::Ordering::Relaxed);
+        assert_eq!(off["total"], 0, "{off}");
+        CHOSEN.with(|c| *c.borrow_mut() = None);
+        drop((app, again));
         std::fs::remove_dir_all(dir).unwrap();
     }
     #[test]

@@ -96,6 +96,7 @@ let prefs = {
   seif: true,
   keep: true,
   ownSearch: true,
+  pdfText: true,
   history: [],
   saved: [],
   sets: [],

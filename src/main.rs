@@ -13,6 +13,7 @@ mod own;
 #[cfg(windows)]
 mod paper;
 mod parser;
+mod pdf;
 mod rambam;
 #[cfg(any(windows, test))]
 mod search_worker;
@@ -34,6 +35,9 @@ static KEEP: AtomicBool = AtomicBool::new(true);
 /// sees would hold the tests forever, and a test must not open programs on
 /// the computer of whoever runs it.
 pub static TESTING: AtomicBool = AtomicBool::new(false);
+/// Whether the text of PDF files of the user's own is read, as the setting
+/// says. Off, such files open in another program, as before.
+pub static PDF_TEXT: AtomicBool = AtomicBool::new(true);
 /// A file dialog of Windows, which under test answers as if cancelled.
 #[cfg(windows)]
 struct Dialog(Option<rfd::FileDialog>);
@@ -162,6 +166,7 @@ impl App {
                     return Ok(json!({}));
                 };
                 KEEP.store(prefs["place"] != false, Relaxed);
+                PDF_TEXT.store(prefs["pdfText"] != false, Relaxed);
                 if op == "changed" {
                     return Ok(json!({"prefs":prefs}));
                 }
@@ -177,6 +182,7 @@ impl App {
                 let file = config().with_file_name("preferences.json");
                 let result = self.store.save(&file, &msg["prefs"])?;
                 let keep = msg["prefs"]["place"] != false;
+                PDF_TEXT.store(msg["prefs"]["pdfText"] != false, Relaxed);
                 if KEEP.swap(keep, Relaxed) && !keep {
                     let _ = std::fs::remove_file(file.with_file_name("window.json"));
                 }
@@ -331,13 +337,17 @@ impl App {
             Some("browse") => {
                 let cat = msg["cat"].as_i64();
                 if let Some(cat) = cat.filter(|c| *c < 0) {
-                    return self.own.as_ref().ok_or("אין ספרים אישיים")?.browse(Some(cat));
+                    let own = self.own.as_ref().ok_or("אין ספרים אישיים")?;
+                    let mut v = own.browse(Some(cat))?;
+                    own.note_scanned(&mut v);
+                    return Ok(v);
                 }
                 let mut v = self.shelf()?.browse(cat)?;
                 if cat.is_none() {
                     self.refresh_own();
                     if let Some(own) = self.own.as_ref().filter(|o| o.own_count() > 0) {
                         let mut more = own.browse(None)?;
+                        own.note_scanned(&mut more);
                         for k in ["cats", "books"] {
                             if let (Some(l), Some(m)) = (v[k].as_array_mut(), more[k].as_array_mut())
                             {
@@ -353,6 +363,7 @@ impl App {
                 if let Some(own) = &self.own {
                     // The user's own come first. There are few of them.
                     let mut more = own.search_titles(q);
+                    own.note_scanned(&mut more);
                     let n = v["total"].as_u64().unwrap_or(0) + more["total"].as_u64().unwrap_or(0);
                     if let (Some(l), Some(m)) = (v["books"].as_array_mut(), more["books"].as_array_mut())
                     {
@@ -960,7 +971,7 @@ fn serve() -> bool {
 }
 #[cfg(not(windows))]
 fn main() {
-    if serve() {
+    if pdf::serve() || serve() {
         return;
     }
     let mut app = App::default();
@@ -1073,6 +1084,9 @@ fn main() {
         event_loop::{ControlFlow, EventLoopBuilder},
         window::WindowBuilder,
     };
+    if pdf::serve() {
+        return;
+    }
     #[cfg(debug_assertions)]
     if serve() {
         return;

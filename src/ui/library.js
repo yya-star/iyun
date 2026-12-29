@@ -12,7 +12,7 @@ async function drawLibrary(root, text) {
     if (by.length)
       root.append(node("h3", "מחברים"), ...by.map((a) => authorBranch(...a)));
     root.append(node("h3", "בכל הספרייה"));
-    for (let [bid, title] of r.books || []) root.append(bookBranch(bid, title));
+    for (let [bid, title, note] of r.books || []) root.append(bookBranch(bid, title, note));
     if (!r.books?.length) root.append(node("small", "אין ספר בשם הזה"));
     else if (r.total > r.books.length)
       root.append(node("small", "ועוד " + (r.total - r.books.length)));
@@ -44,7 +44,7 @@ function categoryBranch(cat, title) {
     if (r.error) return [node("small", r.error)];
     return [
       ...r.cats.map(([k, t]) => categoryBranch(k, t)),
-      ...r.books.map(([k, t]) => bookBranch(k, t)),
+      ...r.books.map(([k, t, note]) => bookBranch(k, t, note)),
     ];
   });
 }
@@ -102,9 +102,11 @@ function startButton(query) {
   b.className = "entry";
   return b;
 }
-function bookBranch(bid, title) {
+// A note goes beside the name, like "ללא טקסט" for a scanned PDF file.
+function bookBranch(bid, title, note) {
   const d = lazyBranch(title, headingRows(bid, null));
   d.className = "isBook";
+  if (note) d.querySelector("summary")?.append(" ", node("small", note, "bookNote"));
   return d;
 }
 

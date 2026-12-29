@@ -111,6 +111,37 @@ test("the setting turns the search without an index off", async (p) => {
   ok(box.textContent.includes("אינדקס"), "the index is asked for, as before");
 }, { files: { "שיעורים.txt": "# פתיחה\nדין הנאה מאיסורין" } });
 
+// A PDF file with text is searched, and a line found in it is named by its
+// page. A scanned file is counted as having no text, and noted in the tree.
+const pdfs = { "mixed.pdf": { copy: "tests/data/pdf/mixed.pdf" }, "scanned.pdf": { copy: "tests/data/pdf/scanned.pdf" } };
+test("PDF files are searched by page", async (p) => {
+  const box = await searchWords(p, "בדף");
+  const results = [...box.querySelectorAll(".entry")].map((e) => e.textContent);
+  ok(results.length === 1 && results[0].includes("עמוד 3"), "one line, on page 3: " + results);
+  ok(box.textContent.includes("1 קובצי PDF סרוקים"), "the scanned file is counted");
+  p.eval("dialog.open&&dialog.close()");
+  // The tree as it lists books by name.
+  const r = await p.eval("call('titles',{q:'scanned'})");
+  const scanned = (r.books || []).find((b) => b[1] === "scanned");
+  ok(scanned, "the scanned file is found by its name");
+  const branch = p.eval("bookBranch")(scanned[0], scanned[1], scanned[2]);
+  ok(branch.querySelector(".bookNote")?.textContent === "ללא טקסט", "the tree notes the scanned file");
+}, { files: pdfs });
+// A damaged file that would bring down whoever reads it is read in another
+// run of the program, so the search goes on and finds the other files.
+test("a damaged PDF file does not stop the search", async (p) => {
+  const box = await searchWords(p, "בדף");
+  const results = [...box.querySelectorAll(".entry")].map((e) => e.textContent);
+  ok(results.length === 1 && results[0].includes("עמוד 3"), "the good file is still found: " + results);
+  ok(!p.proc.exitCode && p.proc.exitCode !== 0, "the program is still running");
+}, { files: { ...pdfs, "loop.pdf": { copy: "tests/data/pdf/cycle_xobject.pdf" }, "parent.pdf": { copy: "tests/data/pdf/cycle_parent.pdf" } } });
+test("the setting turns the reading of PDF files off", async (p) => {
+  p.eval("prefs.pdfText=false;save()");
+  await p.settle();
+  const box = await searchWords(p, "בדף");
+  ok(!box.querySelectorAll(".entry").length, "nothing is found in PDF files");
+}, { files: pdfs });
+
 // Every command that the list of all commands (Ctrl+K) offers runs without an
 // error, with a source open, with the side strips (as most people have them)
 // and without them. A command may open a dialog or a pane; it is closed again

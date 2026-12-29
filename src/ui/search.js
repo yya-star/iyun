@@ -338,6 +338,9 @@ async function findWords(panel, list, asked, at = null, top = 0, setFind) {
           : "") +
         (r.unread && !asked.within
           ? " · " + number(r.unread) + " ספרים אישיים שאין אפשרות לקרוא את תוכנם"
+          : "") +
+        (r.noText && !asked.within
+          ? " · " + number(r.noText) + " קובצי PDF סרוקים, ללא טקסט"
           : ""),
     ),
   );

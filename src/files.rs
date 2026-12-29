@@ -65,6 +65,23 @@ pub fn parse(ext: &str, bytes: &[u8]) -> Result<Vec<Row>> {
     Ok(rows)
 }
 
+/// The pages of a PDF file: each page under the heading of its number, so that
+/// a line found in it is named by its page.
+pub fn pages(pages: &[String]) -> Vec<Row> {
+    let mut rows = vec![];
+    for (i, page) in pages.iter().enumerate() {
+        rows.push(Row {
+            html: format!("עמוד {}", i + 1),
+            level: Some(1),
+            ..Default::default()
+        });
+        rows.extend(page.lines().filter(|l| !l.trim().is_empty()).map(|l| Row {
+            html: escape(l.trim()),
+            ..Default::default()
+        }));
+    }
+    rows
+}
 /// Text in any of the encodings which are common for Hebrew files.
 fn unicode(b: &[u8]) -> Result<String> {
     let wide = |b: &[u8], little: bool| {

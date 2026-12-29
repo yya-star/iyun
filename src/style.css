@@ -3373,3 +3373,6 @@ body:has(#walk:not([hidden])) #toast {
     display: none;
   }
 }
+
+/* A remark beside the name of a book in the tree, such as a scanned PDF. */
+.bookNote{color:var(--muted);font-size:.8em;font-weight:normal}
