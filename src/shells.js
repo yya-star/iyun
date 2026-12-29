@@ -310,6 +310,7 @@ function makeClassic() {
     save();
   };
   bar.append(node("i", "", "split"), font, size);
+  arrangeBar();
 }
 // The button that would compare the open source with another, if there is one.
 const pairWith = () => ["parallelBtn", "directBtn"].find((n) => !id(n).hidden) || "parallelBtn";
@@ -327,7 +328,8 @@ function drawBar() {
   for (const b of id("bar").querySelectorAll("button")) {
     const { needs, tool, view } = b.dataset;
     b.disabled = !!needs && (!v || id(needs).disabled || id(needs).hidden);
-    b.classList.toggle("off", !!tool && prefs.tools.includes(tool));
+    b.classList.toggle("off", (!!tool && prefs.tools.includes(tool)) || prefs.tools.includes("bar-" + b.dataset.bar));
+    if (b.dataset.command) b.disabled = !commandsNow().some((c) => c.id === b.dataset.command);
     if (view)
       b.setAttribute("aria-pressed", String(view === "pane" ? !!v?.expanded : viewing(view)));
   }
@@ -390,6 +392,8 @@ function applyShell() {
   document.body.dataset.shell = name;
   if (name === "classic" && !id("menubar")) makeClassic();
   if (name === "cards" && !id("cardToc")) makeCards();
+  arrangeBar();
+  arrangeRails();
   if (name !== "cards") for (const b of document.querySelectorAll(".rail .extra")) b.remove();
   if (name !== "cards") id("cardSeg")?.remove();
   drawShell();

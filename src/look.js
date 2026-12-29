@@ -197,6 +197,7 @@ const after = {
   columns: () => setColumns(),
   repaint: () => repaint(),
   sides: () => restoreSides(),
+  bars: () => drawShell(),
   paint: () => {
     repaint();
     paintSoon();
@@ -248,6 +249,7 @@ const OPTIONS = [
   ["week", "screen", "התאריך ופרשת השבוע בדף הבית", "עם שניים מקרא ואחד תרגום לכל יום, וסימון מה נלמד", null, { after: "week" }],
   ["abroad", "screen", "סדר הפרשיות", "", pick_({ no: "ארץ ישראל", yes: "חוץ לארץ" }), { after: "week" }],
   ["columns", "screen", "מקור ומפרשים בשני טורים", "המקור מימין וכל המפרשים משמאל, כל טור בגלילה משלו, דיבור המתחיל מודגש והמילים שלו מסומנות במקור", null, { after: "columns" }],
+  ["barNames", "tools", "שמות ליד הסמלים בסרגל העליון", "בממשק הקלאסי. כך קל יותר למצוא כל כפתור", null, { after: "bars" }],
   ["railNames", "screen", "סרגלי צד עם שמות", "שם קצר מתחת לכל סמל בסרגלי הצד", null, { after: "sides" }],
   ["rails", "screen", "סרגלי צד", "פס סמלים שפותח חלוניות לצד הטקסט", null, { after: "sides" }],
   ["status", "screen", "שורת מיקום בתחתית", "הסעיף שבו עומדים, מעבר לסעיף אחר וגודל האותיות", null, { after: "status", isNew: 1 }],
@@ -442,8 +444,12 @@ function settings(tab) {
       main.append(node("small", "כפתור שכיבית נעלם מהמסך. הפעולה עצמה נשארת בקיצורי המקשים וב־Ctrl+K."));
       main.append(node("h4", "סרגל הכלים"), ...TOOLS.map(([k, t]) => toolRow(k, t)));
       main.append(
+        node("h4", "הסרגל העליון בממשק הקלאסי"),
+        node("small", "אפשר להסתיר כפתור, לשנות את הסדר, ולהוסיף כל פקודה מ־Ctrl+K כפתור עם שם."),
+        barEditor(draw),
         node("h4", "סרגלי הצד"),
-        ...Object.entries(views).map(([k, v]) => toolRow("rail-" + k, v[0])),
+        node("small", "כל חלונית: אם הסמל שלה מוצג, באיזה צד, ובאיזה סדר."),
+        railEditor(draw),
       );
     }
     if (settingsTab === "fresh")
@@ -546,7 +552,12 @@ function resetOptions(tab) {
     for (const k of ["shell", "shells", "theme", "night", "nightFrom", "nightTo"])
       prefs[k] = structuredClone(firstPrefs[k]);
   if (tab === "marks") prefs.hidden = [];
-  if (tab === "tools") prefs.tools = [];
+  if (tab === "tools") {
+    prefs.tools = [];
+    prefs.barOrder = prefs.railSides = null;
+    arrangeBar();
+    arrangeRails();
+  }
   apply();
   repaint();
   if (tab === "screen" || tab === "look") restoreSides();

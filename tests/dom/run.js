@@ -369,6 +369,77 @@ for (const rails of [false, true])
 // With the legend of the marks open in a side strip, opening again a source
 // whose commentaries were shown used to stop half way: the legend counted the
 // commentaries before they had been read again.
+test("the classic top bar: hide, move, add a command, names", async (p) => {
+  p.eval("chooseShell('classic')");
+  await p.openRef("יוד קי ג-ה");
+  const bars = () => p.$$("#bar > button").map((b) => b.dataset.bar),
+    editor = () => p.$$("#panel .barEditor")[0],
+    row = (k) => editor().querySelector(`[data-item="${k}"]`),
+    change = (el, value) => {
+      if (value !== undefined) el.value = value;
+      el.dispatchEvent(new p.w.Event("change"));
+    };
+  ok(bars()[0] === "tree", "the bar begins with the tree: " + bars().slice(0, 3));
+  p.eval('settings("tools")');
+  await p.settle();
+  p.click(row("words").querySelector(".barMove"));
+  await p.settle();
+  ok(bars()[0] === "words" && bars()[1] === "tree", "the search moved before the tree: " + bars().slice(0, 3));
+  const show = row("tree").querySelector("input.switch");
+  show.checked = false;
+  change(show);
+  await p.settle();
+  ok(p.$('#bar [data-bar="tree"]').classList.contains("off"), "the tree button is put away");
+  change(editor().querySelector("select.barAdd"), "cmd:studySets");
+  p.click([...editor().querySelectorAll("button")].find((b) => b.textContent === "הוספה לסרגל"));
+  await p.settle();
+  const added = p.$('#bar [data-bar="cmd:studySets"]');
+  ok(added && added.textContent.includes("סדרי לימוד"), "a command became a button with its name");
+  p.eval("window.ran=[];const r0=runCommand;runCommand=(n)=>{ran.push(n);return true}");
+  p.click(added);
+  ok(p.eval("ran.join()") === "studySets", "the button runs its command");
+  p.eval("dialog.open&&dialog.close()");
+  ok(p.eval("JSON.stringify(prefs.barOrder.slice(0,2))") === '["words","tree"]', "the order is kept in the settings");
+  p.eval("prefs.barNames=true;apply()");
+  ok(p.eval("document.body.classList.contains('barNames')") && p.$('#bar [data-bar="copy"] .barName')?.textContent === "העתקה", "names beside the icons");
+  p.eval('settings("tools")');
+  await p.settle();
+  p.click(row("cmd:studySets").querySelector("button"));
+  await p.settle();
+  ok(!p.$('#bar [data-bar="cmd:studySets"]'), "the command is taken off the bar");
+  p.eval('resetOptions("tools");dialog.open&&dialog.close()');
+  await p.settle();
+  ok(bars()[0] === "tree" && !p.$('#bar [data-bar="tree"]').classList.contains("off"), "the reset brings the bar back");
+});
+test("the side strips: a pane moves to the other side and changes its place", async (p) => {
+  const strip = (el) => p.$$(`#${el} [data-view]`).map((b) => b.dataset.view),
+    editor = () => p.$$("#panel .barEditor")[1],
+    row = (v) => editor().querySelector(`[data-item="${v}"]`);
+  ok(strip("railL").includes("notes"), "the notes stand at the left: " + strip("railL"));
+  p.eval('settings("tools")');
+  await p.settle();
+  const where = row("notes").querySelector("select.railPlace");
+  where.value = "right";
+  where.dispatchEvent(new p.w.Event("change"));
+  await p.settle();
+  ok(strip("railR").includes("notes") && !strip("railL").includes("notes"), "now at the right: " + strip("railR"));
+  ok(p.eval('sideOf("notes")') === "right", "and its pane opens there");
+  p.click(row("search").querySelector(".barMove"));
+  await p.settle();
+  ok(strip("railR")[0] === "search", "the search comes first: " + strip("railR"));
+  const show = row("ink").querySelector("input.switch");
+  show.checked = false;
+  show.dispatchEvent(new p.w.Event("change"));
+  await p.settle();
+  ok(p.$('.rail [data-view="ink"]').classList.contains("off"), "a pane's icon is put away");
+  p.eval("dialog.open&&dialog.close();prefs.rails=true;apply();placeSides();pressView('notes')");
+  await p.settle();
+  ok(p.eval("openView('right')") === "notes", "the notes pane opens at the right");
+  p.eval('resetOptions("tools");dialog.open&&dialog.close()');
+  await p.settle();
+  ok(strip("railL").includes("notes") && strip("railR")[0] === "books", "the reset puts them back");
+  ok(p.eval("openView('right')") !== "notes", "and the pane that moved is closed");
+});
 test("the legend in a side strip follows a source opened again", async (p) => {
   await p.openRef("יוד קי ג-ה");
   p.key("F7");

@@ -165,6 +165,7 @@ function makeRails() {
     node("span", "מפרשים", "railName"),
   );
   id("railL").prepend(b);
+  arrangeRails();
 }
 function openBooks() {
   setView("right", "books");

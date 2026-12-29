@@ -3524,3 +3524,41 @@ body.railNames:not([data-shell="cards"]) .railName {
 .commentPlace {
   font-size: 13px;
 }
+
+/* The classic top bar and the side strips as the reader sets them. */
+.barName {
+  display: none;
+}
+body[data-shell="classic"] #bar button.barWord,
+body[data-shell="classic"].barNames #bar button:has(.barName) {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  width: auto;
+  padding-inline: 5px;
+}
+body[data-shell="classic"] #bar .barWord .barName,
+body[data-shell="classic"].barNames #bar .barName {
+  display: inline;
+  font-size: 12px;
+  white-space: nowrap;
+}
+.barEditor {
+  display: grid;
+  gap: 4px;
+  margin-block: 6px 12px;
+}
+.barRow {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.barRow .barItem {
+  flex: 1;
+}
+.barRow .barMove {
+  min-width: 28px;
+}
+.railSide {
+  margin-top: 6px;
+}
