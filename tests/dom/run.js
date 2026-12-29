@@ -451,6 +451,23 @@ test("two columns: opening words stand out and are marked in the source", async 
 
 // The clean reading of the commentaries is on by default, and its setting
 // takes it away. (Its look is checked in Chromium, in tests/quiet.py.)
+test("two columns: the heading names the commentators that are shown", async (p) => {
+  await p.openRef("יוד קי ג-ה");
+  p.eval("setOption(OPTIONS.find(o=>o.key==='columns'),true)");
+  await p.settle();
+  const head = () => p.$("#columnsHead strong").textContent,
+    tabs = () => p.$$("#commentTabs button").filter((b) => b.textContent !== "הכול");
+  p.click(p.$$("#commentTabs button").find((b) => b.textContent === "הכול"));
+  await p.settle();
+  ok(head().startsWith("כל המפרשים"), "all of them: " + head());
+  p.click(tabs()[0]);
+  await p.settle();
+  const one = p.eval("shortName(selected(current())[0],current())");
+  ok(!head().includes("כל המפרשים") && head().startsWith(one + " · "), "one by name: " + head());
+  tabs()[1].dispatchEvent(new p.w.MouseEvent("click", { bubbles: true, ctrlKey: true }));
+  await p.settle();
+  ok(head().split(" · ")[0].split(", ").length === 2, "two by name: " + head());
+});
 test("the clean reading of the commentaries has a setting", async (p) => {
   await p.openRef("יוד קי ג-ה");
   ok(p.d.body.classList.contains("quietGlosses"), "on by default");

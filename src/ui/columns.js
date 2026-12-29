@@ -136,7 +136,13 @@ function columnsHead(v) {
     id("commentTabs").before(head);
   }
   head.hidden = !columnsOn();
-  head.firstChild.textContent = v ? "כל המפרשים ל" + v.label : "";
+  // The commentators that are shown, by name, unless all of them are.
+  const shown = v?.groups && v.which !== "all" ? selected(v).filter((g) => showing(v, g)) : null;
+  head.firstChild.textContent = !v
+    ? ""
+    : shown?.length
+      ? shown.map((g) => shortName(g, v)).join(", ") + " · " + v.label
+      : "כל המפרשים ל" + v.label;
 }
 
 function setColumns() {
