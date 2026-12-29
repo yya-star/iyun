@@ -251,6 +251,7 @@ const OPTIONS = [
   ["place", "start", "זכירת גודל החלון ומקומו", "", null, { isNew: 1 }],
   ["resume", "start", "פתיחת הלשוניות מהפעם הקודמת", ""],
   ["keep", "start", "שמירת היסטוריה במחשב", "", null, { after: "history" }],
+  ["ownSearch", "start", "חיפוש בספרים האישיים גם בלי אינדקס", "כשאין אינדקס החיפוש של אוצריא, החיפוש נעשה בספרים האישיים בלבד"],
 ].map(([key, tab, label, hint, choices, more]) => ({ key, tab, label, hint, choices, ...more }));
 const TABS = {
   look: "צבעים ומראה",

@@ -738,6 +738,31 @@ mod tests {
         std::fs::remove_dir_all(dir).unwrap();
     }
     #[test]
+    fn own_books_without_an_index() {
+        // No index of Otzaria: the words are still found in the user's own
+        // books, and the answer says that the library was not searched.
+        let dir = library("noindex");
+        std::fs::write(dir.join("mine").join("שיעורים.txt"), "# פתיחה\nדין הנאה מאיסורין\nשורה אחרת").unwrap();
+        CHOSEN.with(|c| *c.borrow_mut() = Some(dir.join("mine")));
+        let mut app = App::default();
+        app.load(dir.join("seforim.db"), false).unwrap();
+        let r = app.request(json!({"op":"words","q":"הנאה"})).unwrap();
+        assert_eq!(r["total"], 1, "{r}");
+        assert_eq!(r["ownOnly"], true);
+        assert!(r["items"][0]["ref"].as_str().unwrap().contains("שיעורים"), "{r}");
+        let none = app.request(json!({"op":"words","q":"מילה שאיננה"})).unwrap();
+        assert_eq!(none["total"], 0);
+        // Switched off in the settings: as before, the index is asked for.
+        let off = app.request(json!({"op":"words","q":"הנאה","ownWithoutIndex":false}));
+        assert_eq!(off.unwrap_err().to_string(), crate::words::MISSING);
+        // In the commentaries of a source the library itself is needed.
+        let within = app.request(json!({"op":"words","q":"הנאה","within":{"bid":1}}));
+        assert_eq!(within.unwrap_err().to_string(), crate::words::MISSING);
+        CHOSEN.with(|c| *c.borrow_mut() = None);
+        drop(app);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+    #[test]
     fn numbers() {
         // The number of a line tells its book, also at both ends of the room.
         for bid in [-1, -7, -(FOLDER + (1 << 26))] {

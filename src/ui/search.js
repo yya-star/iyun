@@ -285,7 +285,7 @@ async function findWords(panel, list, asked, at = null, top = 0, setFind) {
     dbVersion = libraryGeneration;
   const text = asked.q;
   let alive = () => guardView() && dbVersion === libraryGeneration,
-    ask = { ...asked, node: at };
+    ask = { ...asked, node: at, ownWithoutIndex: prefs.ownSearch !== false };
   const into = (n) => findWords(panel, list, asked, n, 0, setFind);
   list.textContent = !asked.within
     ? "מחפש בכל הספרייה…"
@@ -341,6 +341,15 @@ async function findWords(panel, list, asked, at = null, top = 0, setFind) {
           : ""),
     ),
   );
+  // Without the index of Otzaria only the user's own books were searched.
+  if (r.ownOnly)
+    list.append(
+      node(
+        "p",
+        "החיפוש נעשה בספרים האישיים בלבד, כי לא נמצא אינדקס החיפוש של אוצריא. לחיפוש בכל הספרייה יש לבנות אותו בהגדרות של אוצריא.",
+        "ownOnly",
+      ),
+    );
   if (!r.total && /\S\s+[^\s-]/.test(text.trim()) && asked.how !== "line")
     list.append(
       button(

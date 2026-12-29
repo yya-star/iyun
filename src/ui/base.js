@@ -95,6 +95,7 @@ let prefs = {
   autoFollow: true,
   seif: true,
   keep: true,
+  ownSearch: true,
   history: [],
   saved: [],
   sets: [],

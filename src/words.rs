@@ -301,7 +301,9 @@ impl SegmentCollector for GatherPart {
     }
 }
 struct Open {
-    searcher: Searcher,
+    /// None when there is no index of Otzaria: then only the user's own books
+    /// are searched, line by line.
+    searcher: Option<Searcher>,
     text: Field,
     /// The number of a book in the index, to its place on the shelf.
     books: Arc<Vec<u32>>,
@@ -400,7 +402,7 @@ impl Open {
         }
         let absent = shelf.len() - held.len();
         Ok(Self {
-            searcher,
+            searcher: Some(searcher),
             text,
             books: Arc::new(books),
             fixed: (nodes.len(), shelf.len()),
@@ -414,6 +416,24 @@ impl Open {
             changed,
             last: None,
         })
+    }
+    /// Without an index: the user's own books alone.
+    fn own_only() -> Self {
+        Self {
+            searcher: None,
+            text: Field::from_field_id(0),
+            books: Arc::new(vec![]),
+            nodes: vec![],
+            shelf: vec![],
+            absent: 0,
+            dir: PathBuf::new(),
+            changed: None,
+            last: None,
+            fixed: (0, 0),
+            own_stamp: 0,
+            own: HashMap::new(),
+            unread: 0,
+        }
     }
     /// Put the user's own books after those of the library.
     fn attach(&mut self, own: Option<&Library>) -> Result<()> {
@@ -518,11 +538,14 @@ impl Open {
             .iter()
             .map(|a| tantivy_fst::Regex::new(&a.pattern(loose)).map_err(|_| broad))
             .collect::<std::result::Result<Vec<_>, _>>()?;
+        let Some(searcher) = &self.searcher else {
+            return Ok(vec![]);
+        };
         let gather = Gather {
             books: self.books.clone(),
         };
         let mut found = vec![];
-        for (number, seg) in self.searcher.segment_readers().iter().enumerate() {
+        for (number, seg) in searcher.segment_readers().iter().enumerate() {
             let index = seg.inverted_index(self.text)?;
             // First the lines which hold all the words.
             let mut both: Option<Vec<u64>> = None;
@@ -596,6 +619,9 @@ impl Open {
         Ok(gather.merge_fruits(found)?)
     }
     fn hits(&self, asked: &[Asked], loose: Loose, how: How) -> Result<Vec<u64>> {
+        let Some(searcher) = &self.searcher else {
+            return Ok(vec![]);
+        };
         if let (How::Near { gap, ordered }, true) = (how, asked.len() > 1) {
             return self.near(asked, loose, gap, ordered);
         }
@@ -615,8 +641,7 @@ impl Open {
         let gather = Gather {
             books: self.books.clone(),
         };
-        Ok(self
-            .searcher
+        Ok(searcher
             .search(&query, &gather)
             .map_err(|_| "החיפוש רחב מדי. אפשר להוסיף אות או מילה")?)
     }
@@ -867,8 +892,17 @@ impl Words {
         self.open = None;
         Ok(())
     }
-    fn ready(&mut self, lib: &Library, db: &Path) -> Result<&mut Open> {
-        let dir = find_index(db).ok_or(MISSING)?;
+    /// The index, or with `own_only` and no index the user's own books alone.
+    fn ready(&mut self, lib: &Library, db: &Path, own_only: bool) -> Result<&mut Open> {
+        let Some(dir) = find_index(db) else {
+            if !own_only {
+                return Err(MISSING.into());
+            }
+            if self.open.as_ref().is_some_and(|o| o.searcher.is_some()) {
+                self.open = None
+            }
+            return Ok(self.open.get_or_insert_with(Open::own_only));
+        };
         // Otzaria may have brought its index up to date since.
         if self
             .open
@@ -928,10 +962,18 @@ impl Words {
             prefix: msg["prefix"].as_bool().unwrap_or(false),
             spelling: msg["spelling"].as_bool().unwrap_or(false),
         };
-        let o = self.ready(lib, db)?;
-        o.attach(own)?;
-        // Only the commentaries which are linked to the lines that are open.
+        // Without an index the user's own books are still searched, unless
+        // this was switched off, or the search is in books of the library.
         let within = &msg["within"];
+        let own_only = msg["ownWithoutIndex"].as_bool().unwrap_or(true)
+            && within["bid"].is_null()
+            && within["books"].is_null();
+        let o = self.ready(lib, db, own_only)?;
+        o.attach(own)?;
+        if o.searcher.is_none() && o.shelf.len() == o.fixed.1 {
+            return Err(MISSING.into());
+        }
+        // Only the commentaries which are linked to the lines that are open.
         let scope = match within["bid"].as_i64() {
             Some(bid) => {
                 let lines = if bid < 0 {
@@ -1032,7 +1074,7 @@ impl Words {
         }
         let next = (from + items.len() < page.len()).then_some(from + items.len());
         Ok(
-            json!({"items":items,"next":next,"total":page.len(),"parts":parts,"path":path,"absent":o.absent,"unread":o.unread}),
+            json!({"items":items,"next":next,"total":page.len(),"parts":parts,"path":path,"absent":o.absent,"unread":o.unread,"ownOnly":o.searcher.is_none()}),
         )
     }
 }

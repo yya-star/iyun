@@ -29,6 +29,16 @@ function profile() {
   return tmp;
 }
 
+/** A folder of books of the user's own, chosen in the settings of the profile. */
+function ownFolder(tmp, files) {
+  const dir = path.join(tmp, "mine");
+  fs.mkdirSync(dir, { recursive: true });
+  for (const [name, text] of Object.entries(files)) fs.writeFileSync(path.join(dir, name), text);
+  fs.mkdirSync(path.join(tmp, "Iyun"), { recursive: true });
+  fs.writeFileSync(path.join(tmp, "Iyun", "own.txt"), dir);
+  return dir;
+}
+
 /** What jsdom does not have, in the smallest form the page can live with. */
 function fill(w) {
   const none = class { observe() {} unobserve() {} disconnect() {} };
@@ -182,4 +192,4 @@ class Page {
   }
 }
 
-module.exports = { open, profile, root };
+module.exports = { open, profile, ownFolder, root };

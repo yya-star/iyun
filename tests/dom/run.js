@@ -4,7 +4,7 @@
 // Each test gets a fresh page and a fresh profile. A test fails on its own
 // checks and on any error that the page throws while it runs.
 "use strict";
-const { open } = require("./page");
+const { open, profile, ownFolder } = require("./page");
 const tests = [];
 const test = (name, fn, options = {}) => tests.push({ name, fn, options });
 const ok = (v, what) => {
@@ -85,6 +85,31 @@ test("the word search without an index says what is missing", async (p) => {
   const text = (p.$("dialog[open]") || p.d.body).textContent;
   ok(text.includes("אינדקס"), "the search says that the index is missing");
 });
+
+// Without the index of Otzaria the user's own books are still searched, and
+// the list says that only they were. The setting brings back the old way.
+async function searchWords(p, q) {
+  p.key("f", { ctrlKey: true, shiftKey: true });
+  await p.settle();
+  p.click('[data-mode="words"]');
+  const field = p.$("#searchField");
+  field.value = q;
+  field.form.dispatchEvent(new p.w.Event("submit", { bubbles: true, cancelable: true }));
+  await p.settle();
+  return p.$("dialog[open]") || p.d.body;
+}
+test("own books are searched without an index", async (p) => {
+  const box = await searchWords(p, "הנאה");
+  ok(box.querySelector(".ownOnly"), "the list says that only the own books were searched");
+  const results = [...box.querySelectorAll(".entry")].map((e) => e.textContent);
+  ok(results.some((t) => t.includes("שיעורים")), "the line of the own book is found: " + results);
+}, { files: { "שיעורים.txt": "# פתיחה\nדין הנאה מאיסורין\nשורה אחרת" } });
+test("the setting turns the search without an index off", async (p) => {
+  p.eval("prefs.ownSearch=false");
+  const box = await searchWords(p, "הנאה");
+  ok(!box.querySelector(".ownOnly"), "no list of own books");
+  ok(box.textContent.includes("אינדקס"), "the index is asked for, as before");
+}, { files: { "שיעורים.txt": "# פתיחה\nדין הנאה מאיסורין" } });
 
 // Every command that the list of all commands (Ctrl+K) offers runs without an
 // error, with a source open, with the side strips (as most people have them)
@@ -172,6 +197,12 @@ test("the settings open on every page of theirs", async (p) => {
   }
 });
 
+function withFiles(files) {
+  const tmp = profile();
+  ownFolder(tmp, files);
+  return tmp;
+}
+
 (async () => {
   const only = process.argv[2];
   let failed = 0,
@@ -181,7 +212,7 @@ test("the settings open on every page of theirs", async (p) => {
     ran++;
     let p;
     try {
-      p = await open(t.options);
+      p = await open(t.options.files ? { ...t.options, tmp: withFiles(t.options.files) } : t.options);
       await t.fn(p);
       await p.settle();
       if (p.errors.length) throw new Error("the page threw:\n" + p.errors.join("\n"));
