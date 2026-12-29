@@ -216,7 +216,7 @@ function persist(update = () => ({})) {
     if (!r.error) {
       Object.assign(prefs, patch);
       if (r.merged) {
-        for (const k of ["notes", "paint", "sets", "saved"])
+        for (const k of ["notes", "noteDrafts", "paint", "sets", "saved"])
           if (
             JSON.stringify(r.merged[k]) !== JSON.stringify(snapshot[k]) &&
             r.merged[k] != null

@@ -154,7 +154,7 @@ fn replace(path: &Path, bytes: &[u8]) -> Result<()> {
 fn merge(old: &Value, local: &Value, disk: &Value) -> Result<Value> {
     let mut merged = disk.clone();
     for (k, v) in local.as_object().unwrap() {
-        if k == "notes" {
+        if k == "notes" || k == "noteDrafts" {
             continue;
         }
         if old.get(k) == Some(v) {
@@ -171,11 +171,21 @@ fn merge(old: &Value, local: &Value, disk: &Value) -> Result<Value> {
         }
         merged[k] = v.clone();
     }
+    merged["notes"] = by_key(old, local, disk, "notes", true)?;
+    if [old, local, disk].iter().any(|x| x.get("noteDrafts").is_some()) {
+        merged["noteDrafts"] = by_key(old, local, disk, "noteDrafts", false)?;
+    }
+    Ok(merged)
+}
+/// Each note, and each draft of a note, is merged by itself, so that two
+/// windows writing about different places keep both. Two windows that change
+/// the same note make a conflict; for a draft the later one stands.
+fn by_key(old: &Value, local: &Value, disk: &Value, name: &str, strict: bool) -> Result<Value> {
     let empty = json!({});
-    let notes = |x: &Value| x.get("notes").cloned().unwrap_or_else(|| empty.clone());
-    let was = notes(old);
-    let mine = local.get("notes").cloned().unwrap_or_else(|| was.clone());
-    let mut all = notes(disk);
+    let of = |x: &Value| x.get(name).filter(|v| v.is_object()).cloned().unwrap_or_else(|| empty.clone());
+    let was = of(old);
+    let mine = local.get(name).filter(|v| v.is_object()).cloned().unwrap_or_else(|| was.clone());
+    let mut all = of(disk);
     for key in was
         .as_object()
         .unwrap()
@@ -186,7 +196,7 @@ fn merge(old: &Value, local: &Value, disk: &Value) -> Result<Value> {
         if before == after || all.get(key) == after {
             continue;
         }
-        if all.get(key) != before {
+        if strict && all.get(key) != before {
             return Err(CONFLICT.into());
         }
         if let Some(n) = after {
@@ -195,8 +205,7 @@ fn merge(old: &Value, local: &Value, disk: &Value) -> Result<Value> {
             all.as_object_mut().unwrap().remove(key);
         }
     }
-    merged["notes"] = all;
-    Ok(merged)
+    Ok(all)
 }
 impl Store {
     pub fn load(&mut self, file: &Path, changed: bool) -> Result<Option<Value>> {
@@ -395,6 +404,24 @@ mod concurrency {
         assert!(read_day(&file, "../preferences").is_err());
         fs::remove_dir_all(dir)?;
         Ok(())
+    }
+    #[test]
+    fn drafts_of_two_windows_are_both_kept() {
+        let base = json!({"noteDrafts":{}});
+        let one = json!({"noteDrafts":{"a":{"text":"first window"}}});
+        let two = json!({"noteDrafts":{"b":{"text":"second window"}}});
+        // The second window saves after the first, from what it loaded before.
+        let disk = merge(&base, &one, &base).unwrap();
+        let both = merge(&base, &two, &disk).unwrap();
+        assert_eq!(both["noteDrafts"]["a"]["text"], "first window");
+        assert_eq!(both["noteDrafts"]["b"]["text"], "second window");
+        // A draft given up in one window does not take away the other's.
+        let gone = merge(&one, &json!({"noteDrafts":{}}), &both).unwrap();
+        assert!(gone["noteDrafts"].get("a").is_none());
+        assert_eq!(gone["noteDrafts"]["b"]["text"], "second window");
+        // The same draft in both: the later write stands, with no conflict.
+        let again = merge(&base, &json!({"noteDrafts":{"a":{"text":"later"}}}), &disk).unwrap();
+        assert_eq!(again["noteDrafts"]["a"]["text"], "later");
     }
     #[test]
     fn concurrent_delete_cannot_erase_an_edit() {
