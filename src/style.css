@@ -3436,11 +3436,11 @@ body:has(#walk:not([hidden])) #toast {
    place of a comment, its number, the lines it is on and the copy button stand
    over the corner of the comment only while the mouse or the keyboard is on
    it, so that the text itself never moves. */
-.quietGlosses #glosses .gloss {
+.quietGlosses :is(#glosses, .belowSource) .gloss {
   position: relative;
 }
-.quietGlosses #glosses .gloss > .row,
-.quietGlosses #glosses .gloss > .refs {
+.quietGlosses :is(#glosses, .belowSource) .gloss > .row,
+.quietGlosses :is(#glosses, .belowSource) .gloss > .refs {
   position: absolute;
   inset-inline-end: 2px;
   float: none;
@@ -3454,13 +3454,13 @@ body:has(#walk:not([hidden])) #toast {
   transition: opacity 0.12s;
   z-index: 2;
 }
-.quietGlosses #glosses .gloss > .row {
+.quietGlosses :is(#glosses, .belowSource) .gloss > .row {
   top: 0;
 }
-.quietGlosses #glosses .gloss > .refs {
+.quietGlosses :is(#glosses, .belowSource) .gloss > .refs {
   bottom: 0;
 }
-.quietGlosses #glosses .gloss:is(:hover, :focus-within) > :is(.row, .refs) {
+.quietGlosses :is(#glosses, .belowSource) .gloss:is(:hover, :focus-within) > :is(.row, .refs) {
   opacity: 1;
   pointer-events: auto;
 }
@@ -3503,4 +3503,24 @@ body.railNames:not([data-shell="cards"]) .railName {
 }
 .oneScroll #spread #glosses :is(.readingLocate, .followToggle) {
   display: none !important;
+}
+
+/* Commentators chosen to stand under the source (בחירה וסדר ← מתחת למקור). */
+.belowSource:empty {
+  display: none;
+}
+.belowSource {
+  margin-top: 14px;
+  border-top: 1px solid var(--line);
+  padding-top: 6px;
+}
+.belowGroup h4 {
+  margin: 8px 0 2px;
+  color: var(--accent);
+}
+.belowGroup .gloss p {
+  margin: 0.2em 0;
+}
+.commentPlace {
+  font-size: 13px;
 }

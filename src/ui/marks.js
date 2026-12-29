@@ -228,7 +228,7 @@ function present() {
     ...(v.pairMode === "direct" ? v.direct.items.map((i) => i.markers) : []),
     // The commentaries count once they have been read again.
     ...(v.expanded && v.groups ? selected(v) : [])
-      .filter((g) => v.which === "all" || g.id === v.which)
+      .filter((g) => showing(v, g))
       .flatMap((g) => [...(g.texts?.values() || [])].map((i) => i.markers)),
   ];
   for (let m of lists.flat())

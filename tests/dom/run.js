@@ -289,6 +289,56 @@ test("settings of the view: sync word, strip names, one scroll", async (p) => {
   ok(p.d.body.classList.contains("oneScroll"), "one scroll for all the commentators");
 });
 
+// Several commentators at once, as Shach and Taz: Ctrl with a press adds one
+// to those shown, and the setting makes a plain press do it. A commentator
+// can stand under the source instead of in the pane.
+test("several commentators at once, and one under the source", async (p) => {
+  await p.openRef("יוד קי ג-ה");
+  p.key("F7");
+  await p.settle();
+  const tabs = () => p.$$("#commentTabs button").filter((b) => b.textContent !== "הכול");
+  ok(tabs().length >= 2, "two commentators: " + tabs().map((b) => b.textContent));
+  const titles = () => [...new Set(p.$$("#glosses h4").map((h) => h.textContent))];
+  p.click(tabs()[0]);
+  await p.settle();
+  ok(titles().length === 1, "one commentator: " + titles());
+  tabs()[1].dispatchEvent(new p.w.MouseEvent("click", { bubbles: true, ctrlKey: true }));
+  await p.settle();
+  ok(titles().length === 2, "Ctrl adds the second: " + titles());
+  ok(tabs().filter((b) => b.classList.contains("chosen")).length === 2, "both tabs are marked");
+  tabs()[1].dispatchEvent(new p.w.MouseEvent("click", { bubbles: true, ctrlKey: true }));
+  await p.settle();
+  ok(titles().length === 1, "Ctrl again takes it away");
+  p.eval("prefs.multiComments=true");
+  p.click(tabs()[1]);
+  await p.settle();
+  ok(titles().length === 2, "with the setting a plain press adds");
+  const first = p.eval("selected(current())[0].title");
+  p.eval(`layout(current()).below=[${JSON.stringify(first)}];drawGlosses(current())`);
+  await p.settle();
+  ok(p.$("#belowSource .belowGroup h4")?.textContent === first, "it stands under the source");
+  ok(!titles().includes(first), "and not in the pane");
+  ok(p.$("#belowSource .gloss p"), "with its comments");
+  p.eval("layout(current()).below=[];drawGlosses(current())");
+  await p.settle();
+  ok(!p.$("#belowSource .belowGroup"), "back in the pane");
+});
+test("the choice of commentators sets where each one stands", async (p) => {
+  await p.openRef("יוד קי ג-ה");
+  p.key("F7");
+  await p.settle();
+  p.click("#choose");
+  await p.settle();
+  const places = p.$$("#panel select.commentPlace");
+  ok(places.length >= 2, "a place for each commentator");
+  places[0].value = "below";
+  places[0].dispatchEvent(new p.w.Event("change"));
+  p.click("#panel .primary");
+  await p.settle();
+  ok(p.eval("layout(current()).below.length") === 1, "the place is kept for the book");
+  ok(p.$("#belowSource .belowGroup"), "and the commentator stands under the source");
+});
+
 // Every command that the list of all commands (Ctrl+K) offers runs without an
 // error, with a source open, with the side strips (as most people have them)
 // and without them. A command may open a dialog or a pane; it is closed again

@@ -110,6 +110,7 @@ let prefs = {
   followWords: false,
   railNames: false,
   oneScroll: false,
+  multiComments: false,
   history: [],
   saved: [],
   sets: [],

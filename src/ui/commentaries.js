@@ -10,6 +10,7 @@ function resetPane() {
   id("commentPane").hidden = true;
   document.body.classList.remove("side", "withPane");
   id("glosses").replaceChildren();
+  id("belowSource")?.replaceChildren();
   id("commentTabs").replaceChildren();
   id("scope").hidden = true;
   id("filterComments").value = "";
@@ -226,7 +227,8 @@ async function choose() {
   }
   let list = sorted(v),
     order = layout(v).order;
-  let chosen = new Set(order.length ? order : list.map((g) => g.title));
+  let chosen = new Set(order.length ? order : list.map((g) => g.title)),
+    below = new Set(layout(v).below || []);
   let filter = node("input");
   filter.placeholder = "סינון לפי שם מפרש";
   let rows = node("div"),
@@ -252,7 +254,19 @@ async function choose() {
         down = button("↓", () => move(1), null, "הזזה למטה");
       up.disabled = i === 0;
       down.disabled = i === list.length - 1;
-      r.append(label, up, down);
+      // Where the commentator stands: in the pane, or under the source.
+      const place = node("select");
+      place.setAttribute("aria-label", "מקום ההופעה של " + g.title);
+      place.className = "commentPlace";
+      for (const [value, text] of [["pane", "בחלונית"], ["below", "מתחת למקור"]]) {
+        const o = node("option", text);
+        o.value = value;
+        place.append(o);
+      }
+      place.value = below.has(g.title) ? "below" : "pane";
+      place.onchange = () =>
+        place.value === "below" ? below.add(g.title) : below.delete(g.title);
+      r.append(label, place, up, down);
       rows.append(r);
     });
   }
@@ -268,6 +282,7 @@ async function choose() {
       order.filter((t) => !list.some((g) => g.title === t)),
     );
     l.which = names[0];
+    l.below = [...below];
     v.which = null;
     v.line = null;
     save();
@@ -374,9 +389,31 @@ function shortName(g, v) {
 }
 function chooseTab(v, g) {
   v.which = g?.id ?? "all";
+  v.more = [];
   layout(v).which = g?.title ?? "*";
+  layout(v).more = [];
   save();
   drawPane(v);
+}
+// Several commentators at once: a commentator joins those shown, or leaves
+// them, as Shach and Taz together.
+function addTab(v, g) {
+  if (v.which === "all" || v.which == null) return chooseTab(v, g);
+  let all = [v.which, ...(v.more || [])];
+  all = all.includes(g.id) ? all.filter((x) => x !== g.id) : [...all, g.id];
+  if (!all.length) return chooseTab(v, null);
+  v.which = all[0];
+  v.more = all.slice(1);
+  const title = (id) => v.groups.find((x) => x.id === id)?.title;
+  layout(v).which = title(v.which);
+  layout(v).more = v.more.map(title);
+  save();
+  drawPane(v);
+}
+// Whether a commentator is shown now: all of them, the chosen one, or one of
+// those added to it.
+function showing(v, g) {
+  return v.which === "all" || g.id === v.which || !!v.more?.includes(g.id);
 }
 function drawPane(v) {
   let list = selected(v),
@@ -411,6 +448,11 @@ function drawPane(v) {
         : (list.find((g) => g.title === l.which) || list[0])?.id;
   if (v.which !== "all" && !list.some((g) => g.id === v.which))
     v.which = list[0]?.id;
+  if (v.more == null)
+    v.more = (l.more || [])
+      .map((t) => list.find((g) => g.title === t)?.id)
+      .filter((x) => x != null && x !== v.which);
+  v.more = v.which === "all" ? [] : v.more.filter((x) => list.some((g) => g.id === x));
   if (list.length) {
     let all = button("הכול", () => chooseTab(v, null));
     if (v.which === "all") all.className = "chosen";
@@ -421,11 +463,11 @@ function drawPane(v) {
       ).length;
       let b = button(
         shortName(g, v) + " · " + count,
-        () => chooseTab(v, g),
+        (e) => (e?.ctrlKey || prefs.multiComments ? addTab(v, g) : chooseTab(v, g)),
         null,
-        g.title,
+        g.title + " · Ctrl+לחיצה מוסיפה אותו לנבחרים",
       );
-      if (g.id === v.which) b.className = "chosen";
+      if (g.id === v.which || v.more?.includes(g.id)) b.className = "chosen";
       bar.append(b);
     }
     let target = bar.querySelector(".chosen");
@@ -446,7 +488,10 @@ async function drawGlosses(v) {
     box = id("glosses"),
     filter = fold(id("filterComments").value);
   let valid = () => v === current() && v.expanded && token === renderToken;
-  let list = selected(v).filter((g) => v.which === "all" || g.id === v.which);
+  let list = selected(v).filter((g) => showing(v, g));
+  // Commentators chosen to stand under the source are drawn there.
+  const below = new Set(layout(v).below || []),
+    under = document.createDocumentFragment();
   if (!list.length) {
     box.textContent = v.groups.length
       ? "המפרשים שבחרת אינם מקושרים לקטע הזה. אפשר לשנות את הבחירה."
@@ -491,7 +536,11 @@ async function drawGlosses(v) {
         )
       )
         continue;
-      if (title) {
+      if (title && below.has(g.title)) {
+        pane = node("div", "", "belowGroup");
+        pane.append(node("h4", visibleText(g.title)));
+        under.append(pane);
+      } else if (title) {
         pane = reading.group(
           frag,
           g,
@@ -568,6 +617,7 @@ async function drawGlosses(v) {
       ),
     );
   box.replaceChildren(frag);
+  belowSource().replaceChildren(under);
   linkOpenings(v, cards);
   columnsHead(v);
   if (wantedComment != null) {
@@ -581,3 +631,15 @@ id("filterComments").oninput = () => {
   if (v?.groups) drawGlosses(v);
 };
 
+
+// The place under the source for commentators chosen to stand there.
+function belowSource() {
+  let box = id("belowSource");
+  if (!box) {
+    box = node("div", "", "belowSource");
+    box.id = "belowSource";
+    box.setAttribute("aria-label", "מפרשים מתחת למקור");
+    $("article section").after(box);
+  }
+  return box;
+}
