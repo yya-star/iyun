@@ -3577,7 +3577,7 @@ body[data-shell="classic"].barNames #bar .barName {
   color: var(--muted, inherit);
   opacity: 0.8;
 }
-.noteForm.wide textarea {
+:is(#panel, .sideBody) .noteForm.wide textarea {
   width: 100%;
   min-height: 58vh;
   padding: 14px 18px;
