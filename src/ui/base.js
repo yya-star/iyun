@@ -113,6 +113,7 @@ let prefs = {
   multiComments: false,
   barNames: false,
   noteRoom: true,
+  notePaper: true,
   noteDrafts: {},
   barOrder: null,
   railSides: null,

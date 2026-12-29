@@ -21,6 +21,7 @@ function apply() {
   document.body.classList.toggle("followWords", !!prefs.followWords);
   document.body.classList.toggle("railNames", !!prefs.railNames);
   document.body.classList.toggle("barNames", !!prefs.barNames);
+  document.body.classList.toggle("notePaper", !!prefs.notePaper);
   document.body.classList.toggle("oneScroll", !!prefs.oneScroll);
   id("markers").textContent = markerLabels[prefs.markers] + " ▾";
   id("points").textContent =

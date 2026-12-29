@@ -2,6 +2,17 @@
 // What is being written is kept here while other panes are opened.
 let draft = null,
   notesOpen = false;
+// From a passage, what is usually brought: its opening words (dibur
+// hamatchil), and וכו׳ where more follows.
+function firstWords(text, n = 5) {
+  const words = String(text || "")
+    .replace(/<[^>]*>/g, " ")
+    .replace(/^\s*[([][א-ת]{1,4}[)\]]\s*/, "")
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean);
+  return words.length > n ? words.slice(0, n).join(" ") + " וכו'" : words.join(" ");
+}
 function noteBook(n) {
   return n.book || n.label.split(" · ")[0];
 }
@@ -84,7 +95,11 @@ function allNotes() {
       );
       const item = node("div", "", "sift");
       item.append(row);
-      if (n.words) item.append(node("p", n.words, "noteWords"));
+      if (n.words) {
+        const w = node("p", prefs.noteRoom ? firstWords(n.words) : n.words, "noteWords");
+        w.title = n.words;
+        item.append(w);
+      }
       item.append(node("p", n.text, "noteBody"));
       panel.append(item);
     }
@@ -276,10 +291,14 @@ function noteForm(wide = false) {
       }),
     );
   form.append(node("strong", draft.base.label));
-  if (draft.base.words) form.append(node("p", draft.base.words, "noteWords"));
+  if (draft.base.words) {
+    const w = node("p", prefs.noteRoom ? firstWords(draft.base.words) : draft.base.words, "noteWords");
+    w.title = draft.base.words;
+    form.append(w);
+  }
   const tools = prefs.noteRoom ? writingTools(area, wide) : null;
   form.append(area);
-  if (tools) form.append(tools.row);
+  if (tools) form.append(tools.refs, tools.row);
   form.append(warning, row);
   return form;
 }
@@ -301,10 +320,24 @@ function writingTools(area, wide) {
   row.append(
     button("מראה מקום", () => current() && put("(" + current().label + ") "), "book", "הוספת מקומו של המקור הפתוח"),
   );
-  if (draft.base.words) row.append(button("ציטוט", () => put("״" + draft.base.words + "״ "), "copy", "הוספת המילים המסומנות"));
+  if (draft.base.words)
+    row.append(button("ציטוט", () => put("״" + firstWords(draft.base.words) + "״ "), "copy", "הוספת דיבור המתחיל של המילים המסומנות"));
   row.append(node("span", "", "grow"), state, count);
+  const refs = node("div", "", "noteRefs");
+  let refTimer = 0,
+    refToken = 0;
+  const findRefs = () => {
+    clearTimeout(refTimer);
+    const token = ++refToken;
+    refTimer = setTimeout(async () => {
+      const found = await refsIn(area.value);
+      if (token !== refToken || !refs.isConnected) return;
+      refs.replaceChildren(...found.map((r) => refChip(r, put)));
+    }, 600);
+  };
   const tools = {
     row,
+    refs,
     count: () => {
       const n = area.value.trim().split(/\s+/).filter(Boolean).length;
       count.textContent = n === 1 ? "מילה אחת" : n + " מילים";
@@ -320,8 +353,58 @@ function writingTools(area, wide) {
       }, 1500);
     },
   };
+  const keep = tools.keep;
+  tools.keep = () => {
+    keep();
+    findRefs();
+  };
   tools.count();
+  findRefs();
   return tools;
+}
+// The sources named in a note, in brackets as they are usually written:
+// (שו״ע יו״ד קי ג). Each is looked up as a reference, like the address bar.
+const refHints = new Map();
+async function refsIn(text) {
+  const asked = [
+    ...new Set(
+      [...text.matchAll(/[([]([^()[\]\n]{2,60})[)\]]/g)]
+        .map((m) => m[1].replace(/[{},;]/g, " ").replace(/\s+/g, " ").trim())
+        .filter(Boolean),
+    ),
+  ].slice(0, 12);
+  const out = [];
+  for (const q of asked) {
+    if (!refHints.has(q)) {
+      const r = await call("hint", { q });
+      if (r.error) continue;
+      if (refHints.size > 500) refHints.clear();
+      refHints.set(q, r.hint || "");
+    }
+    const label = refHints.get(q);
+    if (label && !out.some((x) => x.label === label)) out.push({ q, label });
+  }
+  return out;
+}
+function refChip(r, put) {
+  const chip = node("span", "", "noteRef");
+  chip.dataset.q = r.q;
+  chip.append(
+    node("span", r.label, "noteRefLabel"),
+    button("פתיחה", () => openRef(r.q, true), null, "פתיחת המקור בלשונית חדשה"),
+    button(
+      "ציטוט",
+      async () => {
+        const o = await call("open", { q: r.q, context: {} });
+        if (o.error) return notice(o.error);
+        const line = o.lines?.[o.focus ?? 0];
+        if (line) put("״" + firstWords(visibleText(line)) + "״ ");
+      },
+      null,
+      "הוספת דיבור המתחיל של המקור",
+    ),
+  );
+  return chip;
 }
 function noteRoom() {
   if (!draft) return;

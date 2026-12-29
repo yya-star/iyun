@@ -77,14 +77,17 @@ async function notePlaces(list) {
     return 0;
   });
 }
-function noteItems(places, apart) {
+// lead: "opening" brings the opening words of what was marked, "all" all of
+// them, "none" nothing. numbers: each note gets a letter, from א in each book.
+function noteItems(places, apart, lead_ = "all", numbers = false) {
   const items = [{ style: "title", text: "הערות אישיות", lead: "" }],
     put = (style, text, lead = "") => items.push({ style, text, lead });
-  let book, part, sub;
+  let book, part, sub, count = 0;
   for (const x of places) {
     if (x.book !== book) {
       put("head", (book = x.book));
       part = sub = "";
+      count = 0;
     }
     if (x.part !== part) {
       if ((part = x.part)) put("part", part);
@@ -93,7 +96,9 @@ function noteItems(places, apart) {
     if (x.sub !== sub && (sub = x.sub)) put("sub", sub);
     // The number that opens a seif is already in the heading.
     const words = (x.n.words || "").replace(/^\([א-ת]{1,4}\)\s*/, ""),
-      lead = words && closed(words),
+      shown = lead_ === "none" ? "" : lead_ === "opening" ? firstWords(words) : words,
+      mark = numbers ? hebrew(++count).replace(/[׳״]/g, "") + "." : "",
+      lead = [mark, shown && closed(shown)].filter(Boolean).join(" "),
       lines = x.n.text.split(/\n+/).filter((s) => s.trim());
     if (lead && apart) put("", "", lead);
     lines.forEach((s, i) => put("", s, i || apart ? "" : lead));
@@ -129,6 +134,24 @@ async function exportForm() {
   apart.type = "checkbox";
   apart.checked = !!prefs.noteApart;
   label.append(apart, "ההערה בשורה חדשה, אחרי המילים");
+  const lead = node("select"),
+    numbers = node("input"),
+    numbered = node("label"),
+    choices = node("div", "", "row exportChoices");
+  lead.setAttribute("aria-label", "מה מובא מן המקור");
+  lead.className = "exportLead";
+  for (const [v, t] of [
+    ["opening", "מן המקור: דיבור המתחיל"],
+    ["all", "מן המקור: כל המילים שסומנו"],
+    ["none", "מן המקור: כלום"],
+  ])
+    lead.add(new Option(t, v));
+  lead.value = prefs.noteLead || "opening";
+  numbers.type = "checkbox";
+  numbers.className = "exportNumbers";
+  numbers.checked = !!prefs.noteNumbers;
+  numbered.append(numbers, "מספור ההערות באותיות, מחדש בכל ספר");
+  choices.append(lead, label, numbered);
   const save_ = button("שמירה כקובץ Word", async () => {
       status.textContent = "";
       const r = await call("word", {
@@ -157,10 +180,10 @@ async function exportForm() {
   panel.append(
     node(
       "small",
-      "ההערות מסודרות לפי ספר, סימן וסעיף. המילים שעליהן נכתבה ההערה מודגשות. הקובץ נפתח ב־Word, ב־ONLYOFFICE וברושם.",
+      "ההערות מסודרות לפי ספר, סימן וסעיף, ובכל אחד לפי הסדר במקור. דיבור המתחיל מודגש לפני ההערה. הקובץ נפתח ב־Word, ב־ONLYOFFICE וברושם.",
     ),
     scope,
-    label,
+    choices,
     view,
     row,
     status,
@@ -177,11 +200,15 @@ async function exportForm() {
     noteItems(
       places.filter((x) => !scope.value || x.book === scope.value),
       apart.checked,
+      lead.value,
+      numbers.checked,
     );
   const draw = () => view.replaceChildren(...items().map(pageItem));
   scope.onchange = draw;
-  apart.onchange = () => {
+  apart.onchange = lead.onchange = numbers.onchange = () => {
     prefs.noteApart = apart.checked;
+    prefs.noteLead = lead.value;
+    prefs.noteNumbers = numbers.checked;
     save();
     draw();
   };

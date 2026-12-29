@@ -139,6 +139,62 @@ test("writing a long note: place, count, a kept draft, the wide page", async (p)
   ok(field() && !p.$(".noteTools"), "without the setting the note is as before");
 });
 
+test("a note brings only the opening words, and finds the sources named in it", async (p) => {
+  await p.openRef("יוד קי ג-ה");
+  p.eval(`write({ key: "test", base: { label: "בדיקה", q: current().q, words: "אחת שתיים שלוש ארבע חמש שש שבע" }, text: "" })`);
+  await p.settle();
+  const field = () => p.$(".noteForm textarea"),
+    tool = (label) => p.$$(".noteTools button").find((b) => b.textContent.includes(label));
+  ok(p.$(".noteForm .noteWords").textContent === "אחת שתיים שלוש ארבע חמש וכו'", "the form shows the opening words: " + p.$(".noteForm .noteWords").textContent);
+  p.click(tool("ציטוט"));
+  ok(field().value === "״אחת שתיים שלוש ארבע חמש וכו'״ ", "the quote is the opening words: " + field().value);
+  field().value += 'וקשה (שו"ע יו"ד קי ג) ועוד (סתם דברים) ';
+  field().setSelectionRange(field().value.length, field().value.length);
+  field().dispatchEvent(new p.w.Event("input", { bubbles: true }));
+  await p.wait(900);
+  await p.settle();
+  const chips = p.$$(".noteRefs .noteRef");
+  ok(chips.length === 1, "one source is found, the other words are not: " + chips.map((c) => c.textContent));
+  ok(chips[0].textContent.includes("סימן ק״י"), "by its name: " + chips[0].textContent);
+  const before = field().value;
+  p.click([...chips[0].querySelectorAll("button")].find((b) => b.textContent === "ציטוט"));
+  await p.settle();
+  const added = field().value.slice(before.length);
+  ok(/^״שורת .*״ $/.test(added), "its opening words are quoted: " + added);
+  const tabs = p.$$(".tab").length;
+  p.eval("draft=null;dialog.open&&dialog.close()");
+  p.eval(`refChip({ q: 'שו"ע יו"ד קי ג', label: "" }, () => {}).querySelector("button").click()`);
+  await p.settle();
+  ok(p.$$(".tab").length === tabs + 1, "and it opens in a new tab");
+});
+test("the export of the notes: opening words, letters, and the choice kept", async (p) => {
+  const places = JSON.stringify([
+    { n: { words: "(א) אחת שתיים שלוש ארבע חמש שש", text: "הערה ראשונה" }, book: "ספר", part: "סימן א", sub: "" },
+    { n: { words: "", text: "הערה שנייה" }, book: "ספר", part: "סימן א", sub: "" },
+    { n: { words: "מילה", text: "בספר אחר" }, book: "ספר אחר", part: "", sub: "" },
+  ]);
+  const leads = (...a) => p.eval(`JSON.stringify(noteItems(${places}, ${a.map((x) => JSON.stringify(x)).join(",")}).filter(i=>i.style==="").map(i=>i.lead))`);
+  ok(leads(false, "opening", false) === JSON.stringify(["אחת שתיים שלוש ארבע חמש וכו'.", "", "מילה."]), "opening words: " + leads(false, "opening", false));
+  ok(leads(false, "all", false) === JSON.stringify(["אחת שתיים שלוש ארבע חמש שש.", "", "מילה."]), "all the words: " + leads(false, "all", false));
+  ok(leads(false, "opening", true) === JSON.stringify(["א. אחת שתיים שלוש ארבע חמש וכו'.", "ב.", "א. מילה."]), "letters, from א in each book: " + leads(false, "opening", true));
+  ok(leads(false, "none", false) === JSON.stringify(["", "", ""]), "nothing from the source");
+  await p.openRef("יוד קי ג-ה");
+  p.eval(`prefs.notes={x:{label:current().label,q:current().q,book:current().book,text:"הערה",words:"אחת שתיים שלוש ארבע חמש שש"}};exportForm()`);
+  await p.settle();
+  ok(p.$("#panel select.exportLead").value === "opening", "the export brings the opening words at first");
+  ok(p.$("#panel .paper").textContent.includes("וכו'"), "and shows them: " + p.$("#panel .paper").textContent);
+  const numbers = p.$("#panel input.exportNumbers");
+  numbers.checked = true;
+  numbers.dispatchEvent(new p.w.Event("change"));
+  await p.settle();
+  ok(p.eval("prefs.noteNumbers") === true && p.$("#panel .paper b").textContent.startsWith("א."), "the letters are shown and kept");
+});
+test("the white page for writing has a setting", async (p) => {
+  ok(p.eval("document.body.classList.contains('notePaper')"), "on at first");
+  p.eval("setOption(OPTIONS.find(o=>o.key==='notePaper'),false)");
+  ok(!p.eval("document.body.classList.contains('notePaper')"), "and off by the setting");
+});
+
 test("a second reference opens in a new tab with Ctrl+Enter", async (p) => {
   await p.openRef("יוד קי ג-ה");
   p.type("#q", "בק כג:");

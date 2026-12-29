@@ -3589,3 +3589,45 @@ body[data-shell="classic"].barNames #bar .barName {
 dialog.writing {
   width: min(1100px, 94vw);
 }
+
+/* The sources named in a note, with a press to open or quote them. */
+.noteRefs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.noteRefs:empty {
+  display: none;
+}
+.noteRef {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 6px;
+  font-size: 13px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.noteRef button {
+  padding: 0 4px;
+  font-size: 12px;
+}
+/* A white page to write on (setting notePaper). */
+body.notePaper :is(#panel, .sideBody) .noteForm textarea {
+  background: #fffefa;
+  color: #1c1a17;
+  font-family: var(--font);
+  border-color: #e4ddd0;
+  box-shadow: 0 1px 4px #0000001f;
+}
+body.notePaper :is(#panel, .sideBody) .noteForm.wide textarea {
+  max-width: 860px;
+  margin-inline: auto;
+  padding: 36px 52px;
+  line-height: 1.85;
+}
+.exportChoices {
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
