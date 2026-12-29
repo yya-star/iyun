@@ -32,7 +32,7 @@ def run(tmp, scenario=None):
  if scenario: scenario.seed(db)
  db.commit()
  db.close()
- html=(src/'ui.html').read_text().replace('/*STYLE*/',(src/'style.css').read_text()+(src/'shells.css').read_text()).replace('/*LOGIC*/',''.join((src/x).read_text() for x in ('ui.js','reading.js','look.js','shells.js','roshem.js')))
+ html=(src/'ui.html').read_text().replace('/*STYLE*/',(src/'style.css').read_text()+(src/'shells.css').read_text()).replace('/*LOGIC*/',''.join((src/x).read_text() for x in ('ui.js','reading.js','look.js','shells.js','roshem.js','week.js','more.js')))
  (tmp/'index.html').write_text(html)
  proc=subprocess.Popen([root/'target/debug/iyun','--ipc'],env=dict(os.environ,APPDATA=str(tmp)),stdin=subprocess.PIPE,stdout=subprocess.PIPE,text=True)
  def ipc(s):
