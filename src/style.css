@@ -3046,3 +3046,330 @@ body.reading #spread .readingHead button.followToggle {
 #spread .readingHead button.readingLocate i,
 #spread .readingHead button.readingLocate svg {width:12px;height:12px}
 body.reading #spread .readingHead button.readingLocate {padding:1px}
+
+/* 1.8 */
+.ways > .row {
+  flex-wrap: wrap;
+  gap: 4px 16px;
+}
+:is(#panel, .sideBody) .ways .row label input[type="number"] {
+  width: 62px;
+  padding: 2px 6px;
+  margin: 0 2px;
+  text-align: center;
+}
+:is(#panel, .sideBody) .ways input[data-key="without"] {
+  flex: 1 1 130px;
+  min-width: 0;
+  max-width: 260px;
+  padding: 3px 9px;
+  font-size: 14px;
+}
+:is(#panel, .sideBody) .ways .row select {
+  width: auto;
+  max-width: 100%;
+  padding-block: 4px;
+}
+.savedSearch {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+}
+.keptSearches h4 {
+  margin: 12px 0 2px;
+  font-size: 14px;
+  color: var(--muted);
+}
+.places .dropSearch {
+  padding: 3px 5px;
+  margin-inline-start: -3px;
+  border-color: transparent;
+  background: none;
+}
+.foundTools {
+  gap: 6px;
+  margin: 6px 0;
+}
+.foundTools button {
+  font-size: 13px;
+  padding: 2px 9px;
+}
+.foundTools button[aria-pressed="true"] {
+  color: var(--accent);
+  border-color: var(--accent);
+}
+#walk {
+  position: fixed;
+  bottom: calc(10px + var(--foot));
+  left: calc((100vw + var(--left, 0px) - var(--right, 0px)) / 2);
+  transform: translateX(-50%);
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  max-width: calc(100vw - 20px);
+  padding: 4px 8px;
+  font-size: 14px;
+  white-space: nowrap;
+  color: var(--ink);
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  box-shadow: 0 3px 14px #0003;
+}
+#walk[hidden] {
+  display: none;
+}
+#walk button {
+  padding: 3px 8px;
+  font-size: 13px;
+}
+body:has(#walk:not([hidden])) #toast {
+  bottom: calc(62px + var(--foot));
+}
+.ownBooks {
+  margin: 14px 0;
+}
+::highlight(found) {
+  background-color: color-mix(in srgb, var(--gold) 45%, transparent);
+}
+@media print {
+  #walk {
+    display: none;
+  }
+}
+
+/* 1.9 */
+#trail {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 1px;
+  margin: 0 0 4px;
+  color: var(--muted);
+  font: 13px/1.5 "Segoe UI", Arial, sans-serif;
+}
+#trail[hidden],
+#steps[hidden],
+#preview[hidden],
+#tocHits[hidden],
+#today[hidden] {
+  display: none;
+}
+#trail button {
+  padding: 1px 6px;
+  font-size: 13px;
+  color: var(--muted);
+}
+#trail button:is(:hover, [aria-expanded="true"]) {
+  color: var(--accent);
+  background: var(--soft);
+}
+#trail > i {
+  font-style: normal;
+}
+#trail svg {
+  width: 14px;
+  height: 14px;
+}
+.focus #trail {
+  display: none;
+}
+#steps {
+  position: fixed;
+  z-index: 31;
+  display: flex;
+  flex-direction: column;
+  width: 290px;
+  max-height: min(60vh, 460px);
+  padding: 7px;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  box-shadow: 0 12px 36px #0a20332b;
+}
+#steps input {
+  flex: none;
+  padding: 4px 9px;
+  font-size: 14px;
+}
+.stepList {
+  flex: 1;
+  overflow: auto;
+  margin-top: 5px;
+}
+.stepList button {
+  display: flex;
+  justify-content: space-between;
+  width: 100%;
+  padding: 4px 9px;
+  font-size: 14px;
+  text-align: start;
+  white-space: normal;
+}
+.stepList .chosen {
+  color: var(--accent);
+  background: var(--soft);
+  font-weight: 600;
+}
+.stepList > small {
+  display: block;
+  padding: 6px 9px;
+}
+#preview {
+  position: fixed;
+  z-index: 25;
+  display: flex;
+  flex-direction: column;
+  max-height: min(66vh, 560px);
+  overflow: auto;
+  padding: 8px 14px 14px;
+  color: var(--ink);
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  box-shadow: 0 10px 34px #0a203338;
+}
+#preview > .row {
+  position: sticky;
+  top: -8px;
+  z-index: 1;
+  gap: 4px;
+  margin: -8px -14px 6px;
+  padding: 7px 14px 5px;
+  font-size: 14px;
+  background: var(--paper);
+  border-bottom: 1px solid var(--line);
+}
+#preview > .row button {
+  padding: 3px 7px;
+  font-size: 13px;
+}
+#preview p {
+  font-size: calc(var(--size) * 0.82);
+}
+#preview p:not(.here) {
+  color: var(--muted);
+}
+.entry.previewed {
+  box-shadow: inset 3px 0 var(--gold);
+}
+@media (min-width: 900px) {
+  dialog.wide.withPreview {
+    width: 56vw;
+    margin-inline-start: 14px;
+  }
+}
+.tab.pinned button:first-child {
+  max-width: 130px;
+}
+.tab.pinned button:last-child {
+  color: var(--gold);
+}
+.author > summary {
+  font-weight: 600;
+}
+#tocFind {
+  flex: none;
+  margin: 0 0 5px 8px;
+  padding: 5px 10px;
+  font-size: 14px;
+  background: var(--soft);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+#tocHits {
+  flex: 1;
+  overflow: auto;
+  padding: 2px 2px 30px 8px;
+}
+#tocHits button {
+  display: block;
+  width: 100%;
+  text-align: start;
+  white-space: normal;
+}
+#tocHits button small {
+  display: block;
+}
+.folder > summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 4px;
+  cursor: pointer;
+  font-weight: 600;
+}
+.folder > summary:before {
+  content: "◂";
+  color: var(--gold);
+}
+.folder[open] > summary:before {
+  content: "▾";
+}
+.folder > summary button {
+  margin-inline-start: auto;
+}
+.folder > .row {
+  margin-inline-start: 14px;
+}
+.loose {
+  min-height: 34px;
+}
+:is(.folder, .loose).drop {
+  outline: 2px dashed var(--gold);
+  outline-offset: -2px;
+}
+#today {
+  margin: 0 0 16px;
+  padding: 10px 14px;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+#today .row {
+  flex-wrap: wrap;
+  gap: 2px 14px;
+}
+.aliyot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+  margin-top: 7px;
+}
+.aliyot button {
+  padding: 3px 11px;
+  font-size: 14px;
+  background: var(--soft);
+  border: 1px solid var(--line);
+}
+.aliyot .due {
+  color: var(--accent);
+  border-color: var(--accent);
+  font-weight: 600;
+}
+.aliyot .done:after {
+  content: "✓";
+  margin-inline-start: 5px;
+  color: var(--gold);
+}
+.mikra {
+  margin: 10px 0;
+}
+.mikra .targum {
+  margin-bottom: 14px;
+  color: var(--muted);
+  font-size: calc(var(--size) * 0.86);
+}
+.refItem[hidden],
+.linkedBook[hidden] {
+  display: none;
+}
+@media print {
+  #trail,
+  #steps,
+  #preview {
+    display: none;
+  }
+}

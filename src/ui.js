@@ -26,6 +26,8 @@ const paths = {
   marks: "M4 6h5v5H4ZM4 15h5v5H4ZM13 8H20M13 17H20",
   palette:
     "M12 3a9 9 0 1 0 0 18c2 0 2-2 1-3s0-3 2-3h3a3 3 0 0 0 3-3c0-5-4-9-9-9M7.5 11v.2M10 7v.2M15 7.500v.2",
+  pin: "M9 3H15L14 10L18 14H6L10 10ZM12 14V21",
+  lines: "M4 6H20M4 12H20M4 18H13",
   redo: "M9 5L4 10L9 15M4 10H15a5 5 0 0 1 0 10H12",
 };
 function icon(n) {
@@ -137,7 +139,16 @@ let prefs = {
   peek: true,
   names: false,
   cites: true,
-  find: { phrase: true, prefix: true, spelling: false },
+  find: { how: "phrase", gap: 5, ordered: false, prefix: true, spelling: false },
+  searches: [],
+  looked: [],
+  walk: true,
+  preview: true,
+  trail: true,
+  week: true,
+  abroad: "no",
+  mikra: null,
+  twice: false,
 };
 let connection = {},
   tabs = [],
@@ -285,6 +296,7 @@ async function pick() {
   if (viewing("books")) openTree();
   let query = q.value;
   tabs = [];
+  shut = [];
   show(-1);
   if (query.trim()) openRef(query);
   else notice("המאגר חובר");
@@ -364,6 +376,12 @@ click("guide", () => {
     ["Ctrl + H", "הדגשת המילים המסומנות או ביטול ההדגשה"],
     ["Ctrl + Shift + C", "העתקת המילים המסומנות עם מראה המקום"],
     ["Alt + ← / →", "חזרה למקור שהיה פתוח בלשונית, ושוב קדימה"],
+    ["F3", "התוצאה הבאה של החיפוש, ועם Shift הקודמת"],
+    ["ריחוף על תוצאת חיפוש", "תצוגה מקדימה של השורות שסביבה"],
+    ["הנתיב שמעל המקור", "לחיצה על מדף, ספר או סימן פותחת את השכנים שלו"],
+    ["לחיצה ימנית על לשונית", "הצמדה, חלון נפרד וסגירה"],
+    ["Ctrl + Shift + T", "פתיחה מחדש של לשונית שנסגרה"],
+    ["Ctrl + W · Ctrl + Tab", "סגירת הלשונית · מעבר ללשונית הבאה"],
     ["F9", "הצגת ציוני המפרשים והסתרתם"],
     ["תפריט ״ציונים״", "מקרא: הצורה והצבע של כל מפרש"],
     ["לחיצה על מראה מקום בטקסט", "הצגת המקור. עם Ctrl נפתח בלשונית"],
@@ -441,6 +459,7 @@ function records(key) {
     panel.append(tabs);
     panel.dataset.list = key;
   }
+  if (saved && prefs.saved.length) return savedList(panel);
   if (!prefs[key].length)
     panel.append(
       node(
@@ -462,6 +481,7 @@ function records(key) {
       button("ניקוי ההיסטוריה", () => {
         if (confirm("למחוק את כל היסטוריית הקריאה?")) {
           prefs.history = [];
+          prefs.looked = [];
           prefs.last = session = null;
           save();
           records(key);
@@ -578,6 +598,12 @@ async function openRef(t, newTab = false) {
       );
       id("options").hidden = false;
     }
+    if (v.outside) {
+      id("options").replaceChildren(
+        button("פתיחת הקובץ בתוכנה אחרת", () => openOutside(v.outside), "book"),
+      );
+      id("options").hidden = false;
+    }
     return;
   }
   if (v.compare) v.pairMode = "cross";
@@ -596,10 +622,17 @@ async function openRef(t, newTab = false) {
     const previous = tabs[target].data;
     if (previous.q === v.q && previous.bid === v.bid)
       reading.unpack(v, reading.pack(previous));
+    if (tabs[target].stub) {
+      reading.unpack(v, tabs[target].stub.reading);
+      delete tabs[target].stub;
+    }
     tabs[target].data = v;
   }
   if (target < 0) {
-    target = newTab || active < 0 ? tabs.length : active;
+    // A pinned tab keeps its source, and moves only to the next or the last one.
+    const kept =
+      tabs[active]?.pinned && ![old?.next, old?.prev, old?.parent].includes(t);
+    target = newTab || active < 0 || kept ? tabs.length : active;
     if (target >= 12) {
       info("אפשר לפתוח עד 12 לשוניות. יש לסגור לשונית אחת.", true);
       return;
@@ -635,6 +668,7 @@ async function openRef(t, newTab = false) {
     flashLine($("section").children[v.focus]);
 }
 function show(i) {
+  if (tabs[i]?.stub) return wake(i);
   reading.snapshot();
   reading.unbind();
   hideMenu();
@@ -647,6 +681,7 @@ function show(i) {
   active = i;
   dock();
   let v = current();
+  if (!walking) drawWalk();
   document.body.classList.toggle("reading", !!v);
   id("reader").hidden = !v;
   id("landing").hidden = id("hero").hidden = !!v;
@@ -655,27 +690,11 @@ function show(i) {
   bar.replaceChildren();
   tabs.forEach((tab, j) => {
     let box = node("div", "", "tab" + (j === i ? " active" : ""));
-    box.append(
-      button(tab.data.label, () => show(j), null, tab.data.label),
-      button(
-        "",
-        () => {
-          if (active >= 0) tabs[active].y = window.scrollY;
-          let idx =
-            active === j
-              ? Math.min(j, tabs.length - 2)
-              : active > j
-                ? active - 1
-                : active;
-          reading.snapshot();
-          tabs.splice(j, 1);
-          active = -1;
-          show(idx);
-        },
-        "x",
-        "סגירת לשונית",
-      ),
-    );
+    box.append(button(tab.data.label, () => show(j), null, tab.data.label));
+    if (tab.pinned)
+      box.append(button("", () => pinTab(j), "pin", "ביטול ההצמדה"));
+    else box.append(button("", () => closeTab(j), "x", "סגירת לשונית"));
+    dressTab(box, tab, j);
     box.draggable = true;
     box.ondragstart = (e) => {
       e.dataTransfer.setData("application/x-iyun-tab", String(j));
@@ -703,7 +722,9 @@ function show(i) {
   remember();
   followBook();
   followSides();
+  drawTrail();
   if (!v) {
+    drawToday();
     drawStatus();
     drawSession();
     scrollTo(0, 0);
@@ -905,6 +926,7 @@ document.onkeydown = (e) => {
     openSearch();
     return;
   }
+  if (tabKeys(e)) return;
   if (!current()) return;
   if (e.ctrlKey && e.code == "KeyE") {
     e.preventDefault();
@@ -938,6 +960,12 @@ document.onkeydown = (e) => {
     step(e.key === "ArrowDown" ? 1 : -1, e.repeat)
   ) {
     e.preventDefault();
+    return;
+  }
+  if (e.key === "F3" && !walkBar.hidden && id("finder").hidden) {
+    e.preventDefault();
+    const to = walk.i + (e.shiftKey ? -1 : 1);
+    if (to >= 0 && to < walk.found.total) openFound(walk.found, to);
     return;
   }
   if (e.key === "F9") {
@@ -1038,6 +1066,11 @@ q.focus({ preventScroll: true });
   latest();
   if (!prefs.ready && !waiting && !q.value) q.blur();
   session = prefs.keep && prefs.last?.tabs?.length ? prefs.last : null;
+  if (p.open) {
+    guest = true;
+    session = null;
+    waiting = [p.open, false];
+  }
   connect(await call("start"));
   if (storageError) {
     modal("הגנה על הנתונים האישיים");
@@ -1063,7 +1096,10 @@ q.focus({ preventScroll: true });
   drawFresh();
   restoreSides();
   starting = false;
+  drawToday();
+  const held = (session?.tabs || []).filter((t) => t.pinned);
   if (session && prefs.resume && connection.path) await openSet(session);
+  else if (held.length && connection.path && !tabs.length) bringPinned(held);
   if (waiting) await openRef(...waiting);
   else if (!dialog.open && prefs.ready) {
     q.focus({ preventScroll: true });
@@ -1161,6 +1197,7 @@ function moveTab(from, to) {
   let selected = tabs[active];
   if (selected) selected.y = window.scrollY;
   tabs.splice(to, 0, tabs.splice(from, 1)[0]);
+  tidyTabs();
   active = -1;
   show(tabs.indexOf(selected));
 }
@@ -1177,19 +1214,10 @@ const tabItems = () => [
     ? [["הזזה שמאלה", () => moveTab(active, active + 1)]]
     : []),
   ...(current()
-    ? [["סגירת הלשונית", () => $(".tab.active button:last-child").click()]]
+    ? tabTools(active).filter((x) => x && x[1] !== reopenTab)
     : []),
-  ...(current() && tabs.length > 1
-    ? [
-        [
-          "סגירת שאר הלשוניות",
-          () => {
-            tabs = [tabs[active]];
-            active = -1;
-            show(0);
-          },
-        ],
-      ]
+  ...(shut.length
+    ? [["פתיחה מחדש של לשונית שנסגרה", reopenTab, "Ctrl+Shift+T"]]
     : []),
 ];
 dropdown("tabMenu", tabItems);
@@ -3418,6 +3446,7 @@ async function exportNotes() {
         saved: prefs.saved,
         sets: prefs.sets,
         paint: prefs.paint,
+        searches: prefs.searches,
       },
       null,
       1,
@@ -3441,12 +3470,15 @@ async function importNotes() {
     return;
   }
   await writes;
-  const prior = JSON.stringify([
-    prefs.notes,
-    prefs.saved,
-    prefs.sets,
-    prefs.paint,
-  ]);
+  const owned = () =>
+    JSON.stringify([
+      prefs.notes,
+      prefs.saved,
+      prefs.sets,
+      prefs.paint,
+      prefs.searches,
+    ]);
+  const prior = owned();
   // Nothing already written here is replaced. Different texts are joined.
   let notes = { ...prefs.notes },
     count = 0;
@@ -3489,7 +3521,13 @@ async function importNotes() {
       typeof s.label === "string" &&
       !saved.some((x) => x.label === s.label)
     )
-      saved.push({ q: s.q, label: s.label });
+      saved.push({
+        q: s.q,
+        label: s.label,
+        ...(typeof s.folder === "string" && s.folder.trim()
+          ? { folder: s.folder.trim().slice(0, 60) }
+          : {}),
+      });
   let sets = [...prefs.sets];
   for (let s of Array.isArray(data.sets) ? data.sets : []) {
     let list = (Array.isArray(s?.tabs) ? s.tabs : [])
@@ -3538,7 +3576,22 @@ async function importNotes() {
     paint.push({ bid, lid, book, q, label, snip, from, to, text, c, day });
     drawn++;
   }
-  const proposed = { ...prefs, notes, saved, sets, paint };
+  let searches = [...prefs.searches];
+  for (let s of Array.isArray(data.searches) ? data.searches : []) {
+    if (typeof s?.q !== "string" || !s.q.trim() || !Object.hasOwn(WAYS, s.how)) continue;
+    const one = {
+      q: s.q.slice(0, 90),
+      without: typeof s.without === "string" ? s.without.slice(0, 90) : "",
+      how: s.how,
+      gap: Number.isInteger(s.gap) ? s.gap : 5,
+      ordered: !!s.ordered,
+      prefix: !!s.prefix,
+      spelling: !!s.spelling,
+    };
+    if (searches.length < 60 && !searches.some((x) => searchKey(x) === searchKey(one)))
+      searches.push(one);
+  }
+  const proposed = { ...prefs, notes, saved, sets, paint, searches };
   if (
     new TextEncoder().encode(JSON.stringify(proposed)).length >
     8 * 1024 * 1024
@@ -3547,10 +3600,7 @@ async function importNotes() {
     return;
   }
   let result = await persist(() =>
-    JSON.stringify([prefs.notes, prefs.saved, prefs.sets, prefs.paint]) ===
-    prior
-      ? { notes, saved, sets, paint }
-      : null,
+    owned() === prior ? { notes, saved, sets, paint, searches } : null,
   );
   if (result.error) {
     notice("השחזור נכשל. " + result.error);
@@ -3572,7 +3622,12 @@ async function drawLibrary(root, text) {
   if (text.trim()) {
     let r = await call("titles", { q: text });
     if (token !== librarySeq) return;
-    root.replaceChildren(node("h3", "בכל הספרייה"));
+    const by = (await call("authors", { q: text })).authors || [];
+    if (token !== librarySeq) return;
+    root.replaceChildren();
+    if (by.length)
+      root.append(node("h3", "מחברים"), ...by.map((a) => authorBranch(...a)));
+    root.append(node("h3", "בכל הספרייה"));
     for (let [bid, title] of r.books || []) root.append(bookBranch(bid, title));
     if (!r.books?.length) root.append(node("small", "אין ספר בשם הזה"));
     else if (r.total > r.books.length)
@@ -3624,6 +3679,11 @@ function openPlace(query, e) {
 function headingRows(bid, parent) {
   return async () => {
     let r = await call("headings", { bid, parent });
+    if (r.outside)
+      return [
+        node("small", r.error),
+        button("פתיחת הקובץ בתוכנה אחרת", () => openOutside(r.outside), "book"),
+      ];
     if (r.error) return [node("small", r.error)];
     let box = node("div", "", "treeRows"),
       out = parent == null ? [startButton(r.start)] : [];
@@ -3698,6 +3758,7 @@ async function openRelated() {
     for (let item of kind.items) {
       let row = node("details", "", "refItem"),
         head = node("summary", item.ref || item.title);
+      Object.assign(row.dataset, { q: item.q, bid: item.bid, id: item.id });
       row.append(head);
       row.ontoggle = async (e) => {
         e.stopPropagation();
@@ -3720,6 +3781,7 @@ async function openRelated() {
     }
     panel.append(d);
   });
+  referenceTools(panel, r, v);
   if (r.more) panel.append(node("small", "מוצגות עד 400 הפניות מכל סוג."));
 }
 // True while the same dialog content is still on screen.
@@ -3738,6 +3800,36 @@ function insideLabel() {
   const v = current();
   return v ? "בספר: " + (v.kind === "U" ? "טור" : v.book) : "";
 }
+const WAYS = {
+  phrase: "רצופות, כפי שנכתבו",
+  near: "קרובות זו לזו",
+  line: "בכל מקום באותה שורה",
+};
+const findWay = () =>
+  prefs.find.how || (prefs.find.phrase === false ? "line" : "phrase");
+const findGap = () =>
+  Math.min(50, Math.max(0, Math.round(Number(prefs.find.gap ?? 5)) || 0));
+// The commentaries on the open source, as the search is told of them.
+function openScope() {
+  const v = current();
+  if (!v || !(v.bid > 0) || !v.ids?.length) return null;
+  return {
+    bid: v.bid,
+    ids: v.ids,
+    tur: v.kind === "U" ? v.book : null,
+    siman: v.siman,
+    label: v.label,
+  };
+}
+const scopeName = (s) =>
+  (s.books ? "רק בספרי " : "רק במפרשים על ") + visibleText(s.label);
+const searchKey = (s) =>
+  JSON.stringify([s.q, s.without || "", s.how, s.gap, !!s.ordered, !!s.prefix, !!s.spelling]);
+const searchName = (s) =>
+  s.q +
+  (s.without ? " · בלי " + s.without : "") +
+  (s.how === "near" ? " · עד " + s.gap + " מילים ביניהן" : "") +
+  (s.how === "line" ? " · באותה שורה" : "");
 function openSearch() {
   let v = current();
   const quiet = settling,
@@ -3745,7 +3837,8 @@ function openSearch() {
   let field = node("input"),
     list = node("div"),
     modes = node("div", "", "row"),
-    ways = node("div", "", "row ways"),
+    ways = node("div", "", "ways"),
+    kept = node("div", "", "keptSearches"),
     form = node("form"),
     go = node("button", "חיפוש");
   if (!v && searchMode === "inside") searchMode = "words";
@@ -3772,24 +3865,147 @@ function openSearch() {
     b.hidden = !label;
     return b;
   });
-  for (let [key, label, title] of [
-    ["phrase", "מילים רצופות", "בלי סימון: כל המילים באותה שורה, בכל סדר"],
-    ["prefix", "גם עם אותיות שימוש", "שולחן, וגם בשולחן, והשולחן"],
-    ["spelling", "כתיב מלא וחסר", "שולחן, וגם שלחן"],
-  ]) {
+  const again = () => field.value.trim() && form.requestSubmit();
+  const setFind = (more) => {
+    prefs.find = { ...prefs.find, ...more };
+    save();
+    drawWays();
+    again();
+  };
+  let without = lastSearch.without || "",
+    scope = lastSearch.within || null,
+    author = scope?.books ? scope : null;
+  function tick(key, label, title, on, change) {
     let l = node("label"),
       box = node("input");
     box.type = "checkbox";
-    box.checked = prefs.find[key];
-    box.onchange = () => {
-      prefs.find = { ...prefs.find, [key]: box.checked };
-      save();
-      if (field.value.trim()) form.requestSubmit();
-    };
+    box.dataset.key = key;
+    box.checked = on;
+    box.onchange = () => change(box.checked);
     l.title = title;
     l.append(box, label);
-    ways.append(l);
+    return l;
   }
+  function drawWays() {
+    const way = findWay(),
+      first = node("div", "", "row"),
+      second = node("div", "", "row"),
+      how = node("select"),
+      bar = node("input");
+    how.dataset.key = "how";
+    how.setAttribute("aria-label", "איך המילים עומדות בשורה");
+    for (const [k, t] of Object.entries(WAYS)) how.add(new Option("המילים " + t, k));
+    how.value = way;
+    how.onchange = () => setFind({ how: how.value });
+    first.append(how);
+    if (way === "near") {
+      const gap = node("input"),
+        l = node("label");
+      Object.assign(gap, { type: "number", min: 0, max: 50, value: findGap() });
+      gap.dataset.key = "gap";
+      gap.setAttribute("aria-label", "כמה מילים לכל היותר בין מילה למילה");
+      gap.onchange = () => setFind({ gap: Number(gap.value) });
+      l.append("עד", gap, "מילים ביניהן");
+      first.append(
+        l,
+        tick("ordered", "לפי הסדר", "המילה הראשונה שנכתבה באה ראשונה גם בשורה", !!prefs.find.ordered, (on) =>
+          setFind({ ordered: on }),
+        ),
+      );
+    }
+    second.append(
+      tick("prefix", "גם עם אותיות שימוש", "שולחן, וגם בשולחן, והשולחן", !!prefs.find.prefix, (on) =>
+        setFind({ prefix: on }),
+      ),
+      tick("spelling", "כתיב מלא וחסר", "שולחן, וגם שלחן", !!prefs.find.spelling, (on) =>
+        setFind({ spelling: on }),
+      ),
+    );
+    bar.dataset.key = "without";
+    bar.maxLength = 90;
+    bar.value = without;
+    bar.placeholder = "בלי המילים…";
+    bar.title = "שורה שיש בה אחת מהמילים האלה לא תוצג. אפשר גם לכתוב מינוס לפני מילה בשדה החיפוש";
+    bar.setAttribute("aria-label", "מילים שלא יופיעו בשורה");
+    bar.oninput = () => (without = bar.value);
+    bar.onkeydown = (e) => {
+      if (e.key !== "Enter") return;
+      e.preventDefault();
+      form.requestSubmit();
+    };
+    second.append(bar);
+    ways.replaceChildren(first, second);
+    for (const place of [scope?.ids ? scope : openScope(), author])
+      if (place) ways.append(
+        tick(
+          place.books ? "author" : "within",
+          scopeName(place),
+          place.books
+            ? "החיפוש נעשה רק בספרים של המחבר הזה"
+            : "החיפוש נעשה רק בקטעי המפרשים המקושרים לשורות של המקור הזה",
+          scope === place,
+          (on) => {
+            scope = on ? place : null;
+            drawWays();
+            again();
+          },
+        ),
+      );
+  }
+  // Searches which were kept, and those of late, while nothing is typed.
+  function drawKept() {
+    const run = (s) => {
+      field.value = s.q;
+      without = s.without || "";
+      setFind({
+        how: s.how,
+        gap: s.gap,
+        ordered: !!s.ordered,
+        prefix: !!s.prefix,
+        spelling: !!s.spelling,
+      });
+    };
+    kept.replaceChildren();
+    for (const [title, list, drop] of [
+      ["חיפושים שמורים", prefs.searches, true],
+      ["חיפושים אחרונים", prefs.keep ? prefs.looked : [], false],
+    ]) {
+      if (!list.length) continue;
+      const box = node("div", "", "places");
+      for (const s of list) {
+        const b = button(searchName(s), () => run(s), drop ? "star" : "clock");
+        if (!drop) {
+          box.append(b);
+          continue;
+        }
+        const x = button(
+          "",
+          () => {
+            prefs.searches = prefs.searches.filter((o) => searchKey(o) !== searchKey(s));
+            save();
+            drawKept();
+          },
+          "x",
+          "הסרת החיפוש השמור " + s.q,
+        );
+        x.className = "dropSearch";
+        const pair = node("span", "", "savedSearch");
+        pair.append(b, x);
+        box.append(pair);
+      }
+      if (!drop)
+        box.append(
+          button("ניקוי", () => {
+            prefs.looked = [];
+            save();
+            drawKept();
+          }),
+        );
+      kept.append(node("h4", title), box);
+    }
+    kept.hidden = searchMode !== "words" || !!field.value.trim();
+  }
+  field.oninput = drawKept;
   function choose() {
     for (let b of buttons)
       b.classList.toggle("chosen", b.dataset.mode === searchMode);
@@ -3800,14 +4016,48 @@ function openSearch() {
     }[searchMode];
     ways.hidden = searchMode !== "words";
     list.replaceChildren();
+    drawKept();
   }
+  if (panel === id("panel")) dialog.classList.toggle("withPreview", prefs.preview);
   modes.append(...buttons);
-  panel.append(modes, form, ways, list);
+  panel.append(modes, form, ways, kept, list);
+  drawWays();
+  // The other books of whoever wrote the open source.
+  if (!author && v?.bid > 0) {
+    const alive = () => ways.isConnected && !author;
+    (async () => {
+      const one = (await call("about", { bid: v.bid })).authors?.[0];
+      if (!one || one[2] < 2 || !alive()) return;
+      const r = await call("author", { id: one[0] });
+      if (r.error || !alive()) return;
+      author = authorScope(one[0], one[1], r.books);
+      drawWays();
+    })();
+  }
   choose();
   if (!quiet) field.focus();
+  const words = (at, top) =>
+    findWords(
+      panel,
+      list,
+      {
+        q: field.value,
+        without: without.trim(),
+        how: findWay(),
+        gap: findGap(),
+        ordered: !!prefs.find.ordered,
+        prefix: !!prefs.find.prefix,
+        spelling: !!prefs.find.spelling,
+        within: scope,
+      },
+      at,
+      top,
+      setFind,
+    );
   form.onsubmit = async (e) => {
     e.preventDefault();
-    if (searchMode === "words") return findWords(panel, list, field.value);
+    drawKept();
+    if (searchMode === "words") return words();
     let alive = guard(panel);
     list.textContent = "מחפש…";
     let r = await call(searchMode, {
@@ -3836,16 +4086,24 @@ function openSearch() {
   // Coming back to the search shows the results that were left.
   if (searchMode === "words" && lastSearch.q) {
     field.value = lastSearch.q;
+    drawKept();
     if (!quiet) field.select();
-    findWords(panel, list, lastSearch.q, lastSearch.node, lastSearch.top);
+    words(lastSearch.node, lastSearch.top);
   }
 }
-async function findWords(panel, list, text, at = null, top = 0) {
+async function findWords(panel, list, asked, at = null, top = 0, setFind) {
   const guardView = guard(panel),
     dbVersion = libraryGeneration;
+  const text = asked.q;
   let alive = () => guardView() && dbVersion === libraryGeneration,
-    ask = { q: text, node: at, ...prefs.find };
-  list.textContent = "מחפש בכל הספרייה…";
+    ask = { ...asked, node: at };
+  const into = (n) => findWords(panel, list, asked, n, 0, setFind);
+  list.textContent = !asked.within
+    ? "מחפש בכל הספרייה…"
+    : asked.within.books
+      ? "מחפש בספרי המחבר…"
+      : "מחפש במפרשים…";
+  hidePreview();
   let r = await call("words", ask);
   if (!alive()) return;
   let wider = false;
@@ -3863,39 +4121,86 @@ async function findWords(panel, list, text, at = null, top = 0) {
         button("בחירת תיקיית האינדקס", async () => {
           let x = await call("wordsPlace");
           if (x.error) notice(x.error);
-          else if (x.ok) findWords(panel, list, text);
+          else if (x.ok) into(null);
         }),
       );
     return;
   }
-  lastSearch = { q: text, node: at, top: 0 };
+  lastSearch = { q: text, without: asked.without, within: asked.within, node: at, top: 0 };
+  const plainAsk = Object.fromEntries(
+    ["q", "without", "how", "gap", "ordered", "prefix", "spelling"].map((k) => [k, asked[k]]),
+  );
+  if (r.total && prefs.keep && at == null) {
+    prefs.looked = [
+      plainAsk,
+      ...prefs.looked.filter((s) => s.q !== text || s.without !== asked.without),
+    ].slice(0, 12);
+    save();
+  }
   const number = (n) => n.toLocaleString("he-IL");
   list.append(
     node(
       "small",
       (r.total ? number(r.total) + " שורות" : "לא נמצאו תוצאות") +
+        (asked.within ? scopeName(asked.within).replace("רק", "") : "") +
         (wider ? " · בכתיב מלא וחסר ועם אותיות שימוש" : "") +
-        (r.absent
+        (r.absent && !asked.within
           ? " · " + number(r.absent) + " ספרים עדיין אינם באינדקס"
+          : "") +
+        (r.unread && !asked.within
+          ? " · " + number(r.unread) + " ספרים אישיים שאין אפשרות לקרוא את תוכנם"
           : ""),
     ),
   );
-  if (!r.total && prefs.find.phrase && text.trim().includes(" "))
+  if (!r.total && /\S\s+[^\s-]/.test(text.trim()) && asked.how !== "line")
     list.append(
-      node("p", "אפשר לבטל את ״מילים רצופות״ ולחפש את המילים באותה שורה."),
+      button(
+        asked.how === "near" ? "חיפוש בכל מקום באותה שורה" : "חיפוש כמילים קרובות",
+        () => setFind({ how: asked.how === "near" ? "line" : "near" }),
+        "search",
+      ),
     );
+  const found = { items: [], ask, next: null, total: r.total };
+  if (r.total) {
+    const kept = () => prefs.searches.some((s) => searchKey(s) === searchKey(plainAsk)),
+      star = button("", () => {
+        prefs.searches = kept()
+          ? prefs.searches.filter((s) => searchKey(s) !== searchKey(plainAsk))
+          : [plainAsk, ...prefs.searches].slice(0, 60);
+        save();
+        name();
+      }, "star"),
+      tools = node("div", "", "row foundTools"),
+      name = () => {
+        star.lastChild.textContent = kept() ? "החיפוש שמור" : "שמירת החיפוש";
+        star.setAttribute("aria-pressed", String(kept()));
+      };
+    star.append(node("span"));
+    name();
+    tools.append(
+      star,
+      button("העתקת הרשימה", () => copyText(
+        found.items
+          .map((x) =>
+            x.ref + "\n" + (x.locked ? "(העתקת הטקסט הוגבלה בידי בעלי הזכויות)" : x.parts.map((p) => p[0]).join("")),
+          )
+          .join("\n\n"),
+      ), "copy", "העתקת התוצאות המוצגות, כל אחת עם מראה המקום שלה"),
+    );
+    list.append(tools);
+  }
   let places = node("div", "", "places");
   if (at != null) {
-    places.append(button("כל הספרייה", () => findWords(panel, list, text)));
+    places.append(button("כל הספרייה", () => into(null)));
     for (let [n, title] of r.path) {
-      let b = button(title, () => findWords(panel, list, text, n));
+      let b = button(title, () => into(n));
       b.classList.toggle("chosen", n === at);
       places.append(b);
     }
     if (r.parts.length) places.append(node("span", "›"));
   }
   const chips = r.parts.map(([n, title, count]) => {
-    let b = button(title, () => findWords(panel, list, text, n));
+    let b = button(title, () => into(n));
     b.append(node("small", number(count)));
     return b;
   });
@@ -3907,11 +4212,13 @@ async function findWords(panel, list, text, at = null, top = 0) {
     places.append(rest);
   }
   if (chips.length || at != null) list.append(places);
-  function add(r) {
-    for (let item of r.items) {
+  function add(r, from = 0) {
+    keepFound(found, r, from);
+    for (const [k, item] of r.items.entries()) {
+      const i = from + k;
       let b = button("", (e) => {
         lastSearch.top = scrollerOf(panel).scrollTop;
-        openPlace(item.q, e);
+        openFound(found, i, e);
       });
       b.className = "entry result";
       let line = node("span");
@@ -3925,6 +4232,7 @@ async function findWords(panel, list, text, at = null, top = 0) {
             "ההתאמה לא אומתה בגוף השורה · ייתכן שנמצאה בהערה או בנוסח קודם",
           ),
         );
+      previewable(b, item, wordsOf(item), (e) => openPlace(item.q, e));
       list.append(b);
     }
     if (r.next == null) return;
@@ -3934,12 +4242,142 @@ async function findWords(panel, list, text, at = null, top = 0) {
       if (!alive()) return;
       more.remove();
       if (next.error) list.append(node("p", next.error));
-      else add(next);
+      else add(next, r.next);
     });
     list.append(more);
   }
   add(r);
   if (top) scrollerOf(panel).scrollTop = top;
+}
+// A result which is open: its words are marked in the text, and a small bar
+// leads to the next one without going back to the list.
+let walk = null,
+  walking = false,
+  walkTurn = 0;
+const walkBar = node("div");
+walkBar.id = "walk";
+walkBar.hidden = true;
+walkBar.setAttribute("role", "toolbar");
+walkBar.setAttribute("aria-label", "מעבר בין תוצאות החיפוש");
+document.body.append(walkBar);
+// The list and the bar may each ask for the same page of results.
+function keepFound(found, r, from) {
+  r.items.forEach((item, k) => (found.items[from + k] = item));
+  if (from + r.items.length >= found.items.length) found.next = r.next;
+}
+async function openFound(found, i, e) {
+  const turn = ++walkTurn;
+  walking = false;
+  walkBar.querySelectorAll("button").forEach((b) => (b.disabled = true));
+  const version = libraryGeneration;
+  while (i >= found.items.length && found.next != null) {
+    const from = found.next,
+      r = await call("words", { ...found.ask, from });
+    if (turn !== walkTurn || version !== libraryGeneration) return;
+    if (r.error) {
+      notice(r.error);
+      return drawWalk();
+    }
+    keepFound(found, r, from);
+  }
+  const item = found.items[i];
+  if (!item) return drawWalk();
+  walking = true;
+  // From the bar the next one takes the place of the one before it.
+  const at = e ? -1 : tabs.findIndex((t) => t.data.q === walk?.q && !t.pinned);
+  if (at >= 0) {
+    if (at !== active) show(at);
+    await openRef(item.q);
+  } else await openPlace(item.q, e);
+  if (turn !== walkTurn) return;
+  walking = false;
+  walk = {
+    found,
+    i,
+    q: current()?.q,
+    lid: item.lid,
+    bid: item.bid,
+    words: wordsOf(item),
+  };
+  paintFound();
+  drawWalk();
+}
+const wordsOf = (item) =>
+  new Set(
+    item.parts
+      .filter((p) => p[1])
+      .flatMap((p) => p[0].split(/[\s־]+/))
+      .map(sameLetters)
+      .filter(Boolean),
+  );
+const sameLetters = (s) =>
+  s
+    .replace(/[^\p{L}\p{N}]/gu, "")
+    .toLowerCase()
+    .replace(/[ךםןףץ]/g, (c) => "כמנפצ"["ךםןףץ".indexOf(c)]);
+function closeWalk() {
+  walk = null;
+  walking = false;
+  walkTurn++;
+  drawWalk();
+  paintFound();
+}
+function drawWalk() {
+  // It belongs to the result, and waits while another source is open.
+  walkBar.hidden = !walk || !prefs.walk || current()?.q !== walk.q;
+  walkBar.replaceChildren();
+  if (walkBar.hidden) return;
+  const { found, i } = walk,
+    step = (n) => () => openFound(found, i + n),
+    back = button("", step(-1), "right", "הקודמת (Shift+F3)"),
+    on = button("", step(1), "left", "הבאה (F3)");
+  back.disabled = !i;
+  on.disabled = i + 1 >= found.total;
+  walkBar.append(
+    back,
+    node("span", (found.noun || "תוצאה") + " " + (i + 1).toLocaleString("he-IL") + " מתוך " + found.total.toLocaleString("he-IL")),
+    on,
+    button(found.back ? "למקור" : "לרשימה", () => {
+      if (found.back) return found.back();
+      searchMode = "words";
+      openSearch();
+    }, found.back ? "undo" : "search"),
+    button("", closeWalk, "x", "סגירה, והסרת הסימון מהמילים"),
+  );
+}
+function paintFound() {
+  if (!window.Highlight || !CSS.highlights) return;
+  const marks = new Highlight();
+  if (walk?.lid != null)
+    for (const p of document.querySelectorAll('[data-lid="' + walk.lid + '"]')) {
+      if (Number(p.dataset.bid) !== walk.bid || p.closest("dialog")) continue;
+      const text = bodyText(p);
+      for (const m of text.matchAll(/[^\s־]+/g)) {
+        if (!walk.words.has(sameLetters(m[0]))) continue;
+        const r = rangeIn(p, m.index, m.index + m[0].length);
+        if (r) marks.add(r);
+      }
+    }
+  CSS.highlights.set("found", marks);
+}
+// Books of the user's own, from a folder of any kind.
+async function ownPlace(more = {}) {
+  const r = await call("ownPlace", more);
+  if (r.cancel) return null;
+  if (r.error) {
+    notice(r.error);
+    return null;
+  }
+  if (!more.ask) {
+    lastSearch = {};
+    if (id("dockBody").children.length) openTree();
+    notice(more.off ? "התיקייה הוסרה מהרשימה. הקבצים נשארו במקומם" : "בספרייה יש עכשיו " + r.count + " ספרים אישיים");
+  }
+  return r;
+}
+async function openOutside(bid) {
+  const r = await call("outside", { bid });
+  if (r.error) notice(r.error);
 }
 click("relatedBtn", openRelated);
 click("searchAll", openSearch);
@@ -4152,7 +4590,8 @@ function openTabs() {
     q: t.data.q,
     label: t.data.label,
     y: Math.round(t.y || 0),
-    reading: reading.pack(t.data),
+    reading: t.stub ? t.stub.reading : reading.pack(t.data),
+    ...(t.pinned ? { pinned: true } : {}),
   }));
 }
 let restoringSet = false;
@@ -4186,10 +4625,12 @@ async function restoreSet(set, add) {
     else {
       tabs[i].y = t.y || 0;
       reading.unpack(tabs[i].data, t.reading);
+      if (t.pinned) tabs[i].pinned = true;
     }
   }
   if (tabs.length) {
     reading.unbind();
+    tidyTabs();
     const want = set.tabs[set.at] || set.tabs[0];
     let first = tabs.findIndex((x) => x.data.label === want.label);
     active = -1;
@@ -4533,7 +4974,9 @@ window.addEventListener("mouseup", (e) => {
 });
 
 // The open tabs are written down, so the next run can go on from here.
-let session = null,
+// A window which was opened from another one leaves the list of tabs to it.
+let guest = false,
+  session = null,
   sessionTimer;
 function remember(wait = 300) {
   clearTimeout(sessionTimer);
@@ -4541,7 +4984,9 @@ function remember(wait = 300) {
 }
 function flushSession() {
   clearTimeout(sessionTimer);
-  if (restoringSet || !prefs.keep || !tabs.length) return;
+  if (guest || restoringSet || !prefs.keep || !tabs.length) return;
+  // Pinned tabs alone, as they came back, do not push out the last sources.
+  if (session?.tabs.some((t) => !t.pinned) && tabs.every((t) => t.stub)) return;
   const list = openTabs(),
     at = Math.max(0, active);
   if (
@@ -4813,6 +5258,7 @@ function paintAll() {
       }
     }
   CSS.highlights.set("noted", noted);
+  paintFound();
 }
 
 // The chosen words, line by line.
@@ -4971,7 +5417,10 @@ function showActs() {
       () => {
         hideActs();
         searchMode = "words";
-        lastSearch = { q: words.replace(/\s+/g, " ").slice(0, 90) };
+        // A dash in the text is not a word to leave out.
+        lastSearch = {
+          q: words.replace(/(^|\s)[-–]+/g, "$1").replace(/\s+/g, " ").trim().slice(0, 90),
+        };
         openSearch();
       },
       null,
@@ -5558,6 +6007,7 @@ function dockSide() {
   id("dockAll").classList.toggle("chosen", !book);
   for (const box of id("dockBody").children)
     box.hidden = (box.id === "openBook") !== book;
+  showToc();
 }
 click("dockOpen", () => {
   dockBook = true;
@@ -5585,6 +6035,8 @@ async function followBook() {
     return;
   }
   if (box.dataset.bid !== String(v.bid)) {
+    tocFind.value = "";
+    showToc();
     const branch = bookBranch(v.bid, v.book);
     box.dataset.bid = v.bid;
     box.replaceChildren(branch);

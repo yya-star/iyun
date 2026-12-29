@@ -7,7 +7,7 @@ use crate::db::{Library, Result};
 use crate::shelf::{plain, Place};
 use serde_json::{json, Value};
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     fs::File,
     io,
     ops::Range,
@@ -21,8 +21,10 @@ use tantivy::{
     columnar::Column,
     directory::{error::*, *},
     query::{BooleanQuery, Query, RegexPhraseQuery, RegexQuery},
-    schema::Field,
-    DocId, HasLen, ReloadPolicy, Score, Searcher, SegmentOrdinal, SegmentReader,
+    postings::Postings,
+    schema::{Field, IndexRecordOption},
+    DocId, DocSet, HasLen, ReloadPolicy, Score, Searcher, SegmentOrdinal, SegmentReader,
+    TERMINATED,
 };
 
 #[derive(Clone, Debug)]
@@ -123,6 +125,18 @@ struct Asked {
     word: String,
     start_only: bool,
 }
+/// How the words that were asked for must stand in a line.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum How {
+    /// One after another, as they were written.
+    Phrase,
+    /// With no more than so many other words between each two.
+    Near { gap: usize, ordered: bool },
+    /// Anywhere in the line.
+    Line,
+}
+/// More words than this have too many orders to be tried.
+const NEAR: usize = 6;
 /// A word without final letters, for comparison.
 fn fold(w: &str) -> String {
     w.chars()
@@ -139,6 +153,13 @@ fn fold(w: &str) -> String {
 }
 impl Asked {
     /// The words of a query. A maqaf or a comma parts two words, as in a text.
+    /// What is asked for, and what must not be there: a word after a minus.
+    fn parted(q: &str) -> (Vec<Self>, Vec<Self>) {
+        let (no, yes): (Vec<_>, Vec<_>) = q
+            .split_whitespace()
+            .partition(|w| w.starts_with(['-', '–']) && !plain(w).is_empty());
+        (Self::all(&yes.join(" ")), Self::all(&no.join(" ")))
+    }
     fn all(q: &str) -> Vec<Self> {
         let mut out = vec![];
         for w in q.split_whitespace() {
@@ -292,7 +313,21 @@ struct Open {
     dir: PathBuf,
     changed: Option<SystemTime>,
     last: Option<(String, Rc<Vec<u64>>)>,
+    /// How many of the nodes and of the books are the library's. After them
+    /// come the user's own.
+    fixed: (usize, usize),
+    own_stamp: u64,
+    own: HashMap<i64, Own>,
+    /// Books of the user's own whose text could not be had.
+    unread: usize,
 }
+/// The words of a book of the user's own, a text for each line and note.
+struct Own {
+    stamp: u64,
+    lines: Vec<(u32, String)>,
+}
+/// So much of the user's own books is kept in memory between searches.
+const KEPT: usize = 160 << 20;
 fn changed(dir: &Path) -> Option<SystemTime> {
     std::fs::metadata(dir.join("meta.json"))
         .and_then(|m| m.modified())
@@ -368,6 +403,10 @@ impl Open {
             searcher,
             text,
             books: Arc::new(books),
+            fixed: (nodes.len(), shelf.len()),
+            own_stamp: 0,
+            unread: 0,
+            own: HashMap::new(),
             nodes,
             shelf,
             absent,
@@ -376,7 +415,191 @@ impl Open {
             last: None,
         })
     }
-    fn hits(&self, asked: &[Asked], loose: Loose, phrase: bool) -> Result<Vec<u64>> {
+    /// Put the user's own books after those of the library.
+    fn attach(&mut self, own: Option<&Library>) -> Result<()> {
+        let stamp = own.map_or(0, |o| o.own_stamp());
+        if self.own_stamp == stamp {
+            return Ok(());
+        }
+        self.own_stamp = stamp;
+        self.last = None;
+        self.nodes.truncate(self.fixed.0);
+        self.shelf.truncate(self.fixed.1);
+        let (nodes, books) = (self.fixed.0, self.fixed.1 as u64);
+        for mut n in own.map_or(Ok(vec![]), |o| o.shelfmarks())? {
+            n.parent = n.parent.map(|p| p + nodes);
+            n.start += books;
+            n.end += books;
+            if n.book.is_some() {
+                self.shelf.push(self.nodes.len())
+            }
+            self.nodes.push(n)
+        }
+        let nodes = &self.nodes;
+        self.own
+            .retain(|bid, _| nodes.iter().any(|n| n.book == Some(*bid)));
+        Ok(())
+    }
+    /// Search the user's own books, line by line. Returns also how many of
+    /// them could not be read.
+    fn own_hits(&mut self, lib: &Library, look: &Look, out: &mut Vec<u64>) -> usize {
+        let mut unread = 0;
+        let mut kept = self.own.values().map(Own::size).sum::<usize>();
+        for at in self.fixed.1..self.shelf.len() {
+            let Some(bid) = self.nodes[self.shelf[at]].book else {
+                continue;
+            };
+            let stamp = lib.own_mark(bid);
+            let fresh = self.own.get(&bid).filter(|o| Some(o.stamp) == stamp);
+            let read;
+            let book = match (fresh, stamp) {
+                (Some(o), _) => o,
+                (None, Some(stamp)) => {
+                    kept -= self.own.remove(&bid).map_or(0, |o| o.size());
+                    let Ok(lines) = lib.own_lines(bid) else {
+                        unread += 1;
+                        continue;
+                    };
+                    let lines = lines
+                        .into_iter()
+                        .map(|(i, t)| (i, shown(&t).1.join(" ")))
+                        .filter(|l| !l.1.is_empty())
+                        .collect();
+                    let o = Own { stamp, lines };
+                    if kept + o.size() <= KEPT {
+                        kept += o.size();
+                        self.own.entry(bid).insert_entry(o).into_mut()
+                    } else {
+                        read = o;
+                        &read
+                    }
+                }
+                _ => {
+                    unread += 1;
+                    continue;
+                }
+            };
+            // A line comes once, also when a note of it matches as well, and
+            // is left out as a whole when one of them has an unwanted word.
+            let mut i = 0;
+            while i < book.lines.len() {
+                let line = book.lines[i].0;
+                let n = book.lines[i..].iter().take_while(|l| l.0 == line).count();
+                let parts = &book.lines[i..i + n];
+                i += n;
+                if parts.iter().any(|l| look.finds(&l.1)) && !parts.iter().any(|l| look.bars(&l.1))
+                {
+                    out.push((at as u64) << 32 | line as u64)
+                }
+            }
+        }
+        unread
+    }
+    /// The lines of some places in the library, as hits are numbered.
+    fn numbered(&self, lines: &[(i64, i64)]) -> Vec<u64> {
+        let at = self
+            .shelf
+            .iter()
+            .enumerate()
+            .filter_map(|(i, n)| Some((self.nodes[*n].book?, i as u64)))
+            .collect::<HashMap<_, _>>();
+        let mut out = lines
+            .iter()
+            .filter_map(|(bid, line)| Some(at.get(bid)? << 32 | *line as u64))
+            .collect::<Vec<_>>();
+        out.sort_unstable();
+        out.dedup();
+        out
+    }
+    /// Words near one another, by the places of the words in the index.
+    fn near(&self, asked: &[Asked], loose: Loose, gap: usize, ordered: bool) -> Result<Vec<u64>> {
+        let broad = "החיפוש רחב מדי. אפשר להוסיף אות או מילה";
+        let list = asked
+            .iter()
+            .map(|a| tantivy_fst::Regex::new(&a.pattern(loose)).map_err(|_| broad))
+            .collect::<std::result::Result<Vec<_>, _>>()?;
+        let gather = Gather {
+            books: self.books.clone(),
+        };
+        let mut found = vec![];
+        for (number, seg) in self.searcher.segment_readers().iter().enumerate() {
+            let index = seg.inverted_index(self.text)?;
+            // First the lines which hold all the words.
+            let mut both: Option<Vec<u64>> = None;
+            let mut terms = vec![];
+            for word in &list {
+                let mut bits = vec![0u64; seg.max_doc() as usize / 64 + 1];
+                let mut infos = vec![];
+                let mut stream = index.terms().search(word).into_stream()?;
+                while stream.advance() {
+                    let info = stream.value().clone();
+                    let mut block =
+                        index.read_block_postings_from_terminfo(&info, IndexRecordOption::Basic)?;
+                    while block.block_len() > 0 {
+                        for d in block.docs() {
+                            bits[*d as usize / 64] |= 1 << (d % 64)
+                        }
+                        block.advance()
+                    }
+                    infos.push(info);
+                }
+                if let Some(b) = &both {
+                    bits.iter_mut().zip(b).for_each(|(x, y)| *x &= y)
+                }
+                both = Some(bits);
+                terms.push(infos);
+            }
+            let both = both.unwrap_or_default();
+            if both.iter().all(|b| *b == 0) {
+                continue;
+            }
+            // Then where each of the words stands in them.
+            let mut events: Vec<(u64, u32)> = vec![];
+            let mut places = vec![];
+            for (k, infos) in terms.iter().enumerate() {
+                for info in infos {
+                    let mut p = index.read_postings_from_terminfo(
+                        info,
+                        IndexRecordOption::WithFreqsAndPositions,
+                    )?;
+                    let mut doc = p.doc();
+                    while doc != TERMINATED {
+                        if both[doc as usize / 64] >> (doc % 64) & 1 == 1 {
+                            p.positions(&mut places);
+                            events.extend(
+                                places
+                                    .iter()
+                                    .map(|x| ((doc as u64) << 32 | *x as u64, 1 << k)),
+                            );
+                        }
+                        doc = p.advance()
+                    }
+                }
+                if events.len() > 40_000_000 {
+                    return Err(broad.into());
+                }
+            }
+            events.sort_unstable();
+            let mut part = gather.for_segment(number as SegmentOrdinal, seg)?;
+            for line in events.chunk_by(|a, b| a.0 >> 32 == b.0 >> 32) {
+                let doc = (line[0].0 >> 32) as DocId;
+                if seg.alive_bitset().is_some_and(|a| !a.is_alive(doc)) {
+                    continue;
+                }
+                let places = line.iter().map(|e| (e.0 as u32 as usize, e.1));
+                if chain(places, asked.len(), gap, ordered).is_some() {
+                    part.collect(doc, 0.0)
+                }
+            }
+            found.push(part.harvest());
+        }
+        Ok(gather.merge_fruits(found)?)
+    }
+    fn hits(&self, asked: &[Asked], loose: Loose, how: How) -> Result<Vec<u64>> {
+        if let (How::Near { gap, ordered }, true) = (how, asked.len() > 1) {
+            return self.near(asked, loose, gap, ordered);
+        }
+        let phrase = how == How::Phrase && asked.len() > 1;
         let list = asked.iter().map(|a| a.pattern(loose)).collect::<Vec<_>>();
         let query: Box<dyn Query> = if phrase {
             let mut q = RegexPhraseQuery::new(self.text, list);
@@ -398,11 +621,112 @@ impl Open {
             .map_err(|_| "החיפוש רחב מדי. אפשר להוסיף אות או מילה")?)
     }
 }
+impl Own {
+    fn size(&self) -> usize {
+        self.lines.iter().map(|l| l.1.len() + 32).sum()
+    }
+}
+/// What is looked for in a book of the user's own.
+struct Look<'a> {
+    asked: &'a [Asked],
+    bar: &'a [Asked],
+    loose: Loose,
+    how: How,
+}
+impl Look<'_> {
+    fn finds(&self, line: &str) -> bool {
+        // Most lines are passed over without parting them into words.
+        let exact = |a: &Asked| !a.spelling(self.loose) || a.start_only;
+        if self
+            .asked
+            .iter()
+            .any(|a| exact(a) && !line.contains(&a.word))
+        {
+            return false;
+        }
+        let words = line.split(' ').collect::<Vec<_>>();
+        placed(&words, self.asked, self.loose, self.how).is_some()
+    }
+    fn bars(&self, line: &str) -> bool {
+        !self.bar.is_empty()
+            && line
+                .split(' ')
+                .any(|w| self.bar.iter().any(|a| a.fits(w, self.loose)))
+    }
+}
+/// Find a word for each of those asked for, with no more than `gap` others
+/// between each two neighbours. The places come in their order, each with a
+/// bit for every word which fits it.
+fn chain(
+    places: impl IntoIterator<Item = (usize, u32)>,
+    count: usize,
+    gap: usize,
+    ordered: bool,
+) -> Option<[usize; NEAR]> {
+    if count == 0 || count > NEAR {
+        return None;
+    }
+    let near = |last: usize, now: usize| now > last && now - last <= gap + 1;
+    // For every set of the words, the latest place where a chain of them
+    // ends. Only the last place matters for what may follow.
+    let mut best = [None::<(usize, [usize; NEAR])>; 1 << NEAR];
+    let mut places = places.into_iter().peekable();
+    while let Some((at, mut fits)) = places.next() {
+        while let Some(more) = places.next_if(|p| p.0 == at) {
+            fits |= more.1
+        }
+        // From the large sets down, so that one place serves only one word.
+        for set in (0..1usize << count).rev() {
+            // In order, only the beginnings of what was asked for are sets.
+            if ordered && set & (set + 1) != 0 {
+                continue;
+            }
+            let from = if set == 0 {
+                [0; NEAR]
+            } else {
+                match best[set] {
+                    Some((last, all)) if near(last, at) => all,
+                    _ => continue,
+                }
+            };
+            for k in 0..count {
+                if fits >> k & 1 == 0
+                    || set >> k & 1 == 1
+                    || ordered && set.count_ones() as usize != k
+                {
+                    continue;
+                }
+                let mut all = from;
+                all[k] = at;
+                best[set | 1 << k] = Some((at, all));
+            }
+        }
+        if let Some((_, all)) = best[(1 << count) - 1] {
+            return Some(all);
+        }
+    }
+    None
+}
 /// The place of the words in a line: which of its words match.
-fn placed(line: &[String], asked: &[Asked], loose: Loose, phrase: bool) -> Option<Vec<usize>> {
-    if phrase {
+fn placed(
+    line: &[impl AsRef<str>],
+    asked: &[Asked],
+    loose: Loose,
+    how: How,
+) -> Option<Vec<usize>> {
+    if let (How::Near { gap, ordered }, true) = (how, asked.len() > 1) {
+        let places = line.iter().enumerate().map(|(i, w)| {
+            let fits = asked.iter().enumerate().map(|(k, a)| {
+                let fit = a.fits(w.as_ref(), loose);
+                (fit as u32) << k
+            });
+            (i, fits.sum())
+        });
+        return chain(places, asked.len(), gap, ordered).map(|all| all[..asked.len()].to_vec());
+    }
+    if how == How::Phrase {
         return (0..(line.len() + 1).checked_sub(asked.len())?)
-            .find(|&i| asked.iter().zip(&line[i..]).all(|(a, w)| a.fits(w, loose)))
+            .find(|&i| asked.iter().zip(&line[i..]).all(|(a, w)| a.fits(w.as_ref(), loose)))
             .map(|i| (i..i + asked.len()).collect());
     }
     // The closest group of words which contains all that was asked for.
@@ -411,7 +735,7 @@ fn placed(line: &[String], asked: &[Asked], loose: Loose, phrase: bool) -> Optio
     for (i, w) in line.iter().enumerate() {
         let mut any = false;
         for (a, s) in asked.iter().zip(&mut seen) {
-            if a.fits(w, loose) {
+            if a.fits(w.as_ref(), loose) {
                 *s = Some(i);
                 any = true
             }
@@ -558,9 +882,22 @@ impl Words {
         }
         Ok(self.open.as_mut().unwrap())
     }
-    pub fn find(&mut self, lib: &Library, db: &Path, msg: &Value) -> Result<Value> {
+    pub fn find(
+        &mut self,
+        lib: &Library,
+        own: Option<&Library>,
+        db: &Path,
+        msg: &Value,
+    ) -> Result<Value> {
         let q = msg["q"].as_str().unwrap_or("");
-        let asked = Asked::all(q);
+        let (asked, mut bar) = Asked::parted(q);
+        bar.extend(Asked::all(msg["without"].as_str().unwrap_or("")));
+        if asked.is_empty() && !bar.is_empty() {
+            return Err("יש להקליד גם מילים שכן לחפש".into());
+        }
+        if bar.iter().any(|a| a.word.chars().count() < 2) || bar.len() > 12 {
+            return Err("אפשר להוציא מהחיפוש עד 12 מילים, של שתי אותיות ומעלה".into());
+        }
         if asked.is_empty()
             || asked
                 .iter()
@@ -574,17 +911,83 @@ impl Words {
         if asked.len() > 12 {
             return Err("אפשר לחפש עד 12 מילים".into());
         }
-        let phrase = msg["phrase"].as_bool().unwrap_or(true) && asked.len() > 1;
+        let how = match msg["how"].as_str() {
+            Some("near") if asked.len() > NEAR => {
+                return Err("במילים קרובות אפשר לחפש עד 6 מילים".into())
+            }
+            Some("near") => How::Near {
+                gap: msg["gap"].as_u64().unwrap_or(5).min(50) as usize,
+                ordered: msg["ordered"].as_bool().unwrap_or(false),
+            },
+            Some("line") => How::Line,
+            Some(_) => How::Phrase,
+            None if msg["phrase"].as_bool().unwrap_or(true) => How::Phrase,
+            None => How::Line,
+        };
         let loose = Loose {
             prefix: msg["prefix"].as_bool().unwrap_or(false),
             spelling: msg["spelling"].as_bool().unwrap_or(false),
         };
         let o = self.ready(lib, db)?;
-        let key = format!("{q}|{loose:?}|{phrase}");
+        o.attach(own)?;
+        // Only the commentaries which are linked to the lines that are open.
+        let within = &msg["within"];
+        let scope = match within["bid"].as_i64() {
+            Some(bid) => {
+                let lines = if bid < 0 {
+                    vec![]
+                } else {
+                    lib.linked_lines(within)?
+                };
+                if lines.is_empty() {
+                    return Err("אין במאגר מפרשים על המקור הפתוח".into());
+                }
+                Some(o.numbered(&lines))
+            }
+            None => None,
+        };
+        // Or only some of the books, as those of one author.
+        let only = within["books"]
+            .as_array()
+            .map(|l| l.iter().filter_map(Value::as_i64).collect::<HashSet<_>>());
+        let inside = only.as_ref().map(|only| {
+            o.shelf
+                .iter()
+                .map(|n| o.nodes[*n].book.is_some_and(|b| only.contains(&b)))
+                .collect::<Vec<_>>()
+        });
+        let own = own.filter(|_| only.is_none());
+        // Files may change at any time, so that these are always looked at.
+        let marks = own.filter(|_| scope.is_none()).map_or(0, |own| own.own_marks());
+        let without = msg["without"].as_str().unwrap_or("");
+        let key = format!("{q}|{without}|{loose:?}|{how:?}|{within}|{marks}");
         let all = match &o.last {
             Some((k, all)) if *k == key => all.clone(),
             _ => {
-                let all = Rc::new(o.hits(&asked, loose, phrase)?);
+                let mut all = o.hits(&asked, loose, how)?;
+                if let Some(s) = &scope {
+                    all.retain(|h| s.binary_search(h).is_ok())
+                }
+                if let Some(inside) = &inside {
+                    all.retain(|h| inside.get((h >> 32) as usize) == Some(&true))
+                }
+                if !all.is_empty() {
+                    for a in &bar {
+                        let no = o.hits(std::slice::from_ref(a), loose, How::Line)?;
+                        all.retain(|h| no.binary_search(h).is_err())
+                    }
+                }
+                o.unread = 0;
+                if let (Some(own), None) = (own, &scope) {
+                    let look = Look {
+                        asked: &asked,
+                        bar: &bar,
+                        loose,
+                        how,
+                    };
+                    o.unread = o.own_hits(own, &look, &mut all)
+                }
+                let all = Rc::new(all);
                 o.last = Some((key, all.clone()));
                 all
             }
@@ -619,21 +1022,51 @@ impl Words {
         for hit in page.iter().skip(from).take(PAGE) {
             let book = &o.nodes[o.shelf[(hit >> 32) as usize]];
             let row = (hit & 0xffff_ffff) as i64;
-            let (href, text) = lib.line_at(book.book.unwrap(), row)?;
+            let bid = book.book.unwrap();
+            let from = own.filter(|_| bid < 0).unwrap_or(lib);
+            let (href, text) = from.line_at(bid, row)?;
             let (words, folded) = shown(&text);
             // The index also covers footnotes, which are not part of the line.
-            let at = placed(&folded, &asked, loose, phrase);
-            items.push(json!({"q":Place::key(&book.title,row),"ref":href.unwrap_or_else(||format!("{}, שורה {}",book.title,row+1)),"parts":excerpt(&words,at.as_deref().unwrap_or(&[])),"aside":at.is_none()}));
+            let at = placed(&folded, &asked, loose, how);
+            items.push(json!({"q":Place::key(&book.title,row),"ref":href.unwrap_or_else(||format!("{}, שורה {}",book.title,row+1)),"parts":excerpt(&words,at.as_deref().unwrap_or(&[])),"aside":at.is_none(),"bid":bid,"lid":from.line_id(bid,row),"locked":from.credit(bid).1}));
         }
         let next = (from + items.len() < page.len()).then_some(from + items.len());
         Ok(
-            json!({"items":items,"next":next,"total":page.len(),"parts":parts,"path":path,"absent":o.absent}),
+            json!({"items":items,"next":next,"total":page.len(),"parts":parts,"path":path,"absent":o.absent,"unread":o.unread}),
         )
     }
 }
 const PAGE: usize = 50;
 pub const MISSING: &str = "לא נמצא אינדקס החיפוש של אוצריא. אפשר לבנות אותו בהגדרות של אוצריא";
 impl Library {
+    /// The lines of the commentaries on some lines of a book, each by its own
+    /// book and place.
+    fn linked_lines(&self, source: &Value) -> Result<Vec<(i64, i64)>> {
+        let groups = self.links_of(source)?;
+        let mut linked = groups["groups"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .flat_map(|g| g["entries"].as_array().into_iter().flatten())
+            .filter_map(|e| e["id"].as_i64())
+            .collect::<Vec<_>>();
+        linked.sort_unstable();
+        linked.dedup();
+        let mut out = vec![];
+        for part in linked.chunks(400) {
+            let marks = vec!["?"; part.len()].join(",");
+            let mut st = self.c.prepare(&format!(
+                "select bookId,lineIndex from line where id in ({marks})"
+            ))?;
+            let rows = st.query_map(rusqlite::params_from_iter(part), |r| {
+                Ok((r.get(0)?, r.get(1)?))
+            })?;
+            for r in rows {
+                out.push(r?)
+            }
+        }
+        Ok(out)
+    }
     /// All categories and books in the order of the shelf.
     fn shelfmarks(&self) -> Result<Vec<Shelfmark>> {
         type Lists = HashMap<Option<i64>, Vec<(i64, String)>>;
@@ -764,16 +1197,93 @@ mod tests {
             .collect::<Vec<_>>();
         let asked = ["אמר", "רבא"].map(|w| Asked::all(w).pop().unwrap());
         let l = Loose::default();
-        assert_eq!(placed(&line, &asked, l, true), Some(vec![0, 1]));
-        assert_eq!(placed(&line, &asked, l, false), Some(vec![0, 1]));
+        assert_eq!(placed(&line, &asked, l, How::Phrase), Some(vec![0, 1]));
+        assert_eq!(placed(&line, &asked, l, How::Line), Some(vec![0, 1]));
         let asked = ["ליה", "אמר"].map(|w| Asked::all(w).pop().unwrap());
-        assert_eq!(placed(&line, &asked, l, true), None);
-        assert_eq!(placed(&line, &asked, l, false), Some(vec![4, 3]));
-        assert_eq!(placed(&line[..1], &asked, l, true), None);
+        assert_eq!(placed(&line, &asked, l, How::Phrase), None);
+        assert_eq!(placed(&line, &asked, l, How::Line), Some(vec![4, 3]));
+        assert_eq!(placed(&line[..1], &asked, l, How::Phrase), None);
         assert_eq!(
             excerpt(&["א", "ב", "ג"].map(String::from), &[1]),
             json!([["א ", false], ["ב", true], [" ", false], ["ג", false]])
         );
+    }
+    #[test]
+    fn near_words() {
+        let line = "אמר רבא ועוד אמר ליה רבא לאביי הכי קאמר"
+            .split(' ')
+            .map(fold)
+            .collect::<Vec<_>>();
+        let find = |q: &str, gap, ordered| {
+            placed(&line, &Asked::all(q), Loose::default(), How::Near { gap, ordered })
+        };
+        assert_eq!(find("אמר רבא", 0, true), Some(vec![0, 1]));
+        assert_eq!(find("רבא אמר", 0, true), None);
+        assert_eq!(find("רבא אמר", 1, true), Some(vec![1, 3]));
+        assert_eq!(find("רבא אמר", 0, false), Some(vec![1, 0]));
+        assert_eq!(find("אמר אביי", 1, false), None);
+        assert_eq!(find("אמר לאביי", 1, false), None);
+        assert_eq!(find("אמר לאביי", 2, false), Some(vec![3, 6]));
+        // The same word twice needs two places.
+        assert_eq!(find("אמר אמר", 2, false), Some(vec![0, 3]));
+        assert_eq!(find("אמר אמר", 1, false), None);
+        assert_eq!(find("הכי ליה לאביי", 1, false), Some(vec![7, 4, 6]));
+        assert_eq!(find("הכי ליה לאביי", 1, true), None);
+    }
+    /// Against every way to choose the places, on many short lines.
+    #[test]
+    fn near_words_all_ways() {
+        fn any(l: &[u32], k: usize, n: usize, at: &mut Vec<usize>, gap: usize, ord: bool) -> bool {
+            if k == n {
+                let mut s = at.clone();
+                s.sort_unstable();
+                return (!ord || s == *at)
+                    && s.windows(2).all(|w| w[1] > w[0] && w[1] - w[0] <= gap + 1);
+            }
+            (0..l.len()).any(|i| {
+                if l[i] >> k & 1 == 0 {
+                    return false;
+                }
+                at.push(i);
+                let r = any(l, k + 1, n, at, gap, ord);
+                at.pop();
+                r
+            })
+        }
+        let mut seed = 7u32;
+        for _ in 0..4000 {
+            let mut next = || {
+                seed = seed.wrapping_mul(1664525).wrapping_add(1013904223);
+                seed >> 16
+            };
+            let n = 2 + next() as usize % 3;
+            let (gap, ordered) = (next() as usize % 3, next() % 2 == 0);
+            let line = (0..8)
+                .map(|_| next() & next() & ((1 << n) - 1))
+                .collect::<Vec<_>>();
+            let got = chain(line.iter().copied().enumerate(), n, gap, ordered);
+            let want = any(&line, 0, n, &mut vec![], gap, ordered);
+            assert_eq!(got.is_some(), want, "{line:?} {n} {gap} {ordered}");
+        }
+    }
+    #[test]
+    fn unwanted_words() {
+        let (yes, no) = Asked::parted("אמר -רבא על־כן - –אביי");
+        let list = |l: Vec<Asked>| l.into_iter().map(|a| a.word).collect::<Vec<_>>();
+        assert_eq!(list(yes), ["אמר", "על", "כנ"]);
+        assert_eq!(list(no), ["רבא", "אביי"]);
+        let (asked, bar) = Asked::parted("אמר -רבא");
+        let look = Look {
+            asked: &asked,
+            bar: &bar,
+            loose: Loose {
+                prefix: true,
+                spelling: false,
+            },
+            how: How::Phrase,
+        };
+        assert!(look.finds("ואמר ליה") && !look.finds("ויאמר ליה"));
+        assert!(look.bars("אמר לרבא") && !look.bars("אמר רבה"));
     }
     #[test]
     fn text_of_results() {

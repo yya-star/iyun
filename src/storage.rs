@@ -24,7 +24,7 @@ fn validate(v: &Value) -> Result<()> {
                     .values()
                     .any(|n| !n["text"].is_string())
         })
-        || ["saved", "sets", "paint", "history"]
+        || ["saved", "sets", "paint", "history", "searches", "looked"]
             .iter()
             .any(|k| v.get(*k).is_some_and(|v| !v.is_array()))
     {
@@ -71,7 +71,7 @@ fn merge(old: &Value, local: &Value, disk: &Value) -> Result<Value> {
         if old.get(k) == Some(v) {
             continue;
         }
-        if matches!(k.as_str(), "saved" | "sets" | "paint")
+        if matches!(k.as_str(), "saved" | "sets" | "paint" | "searches")
             && old.get(k) != disk.get(k)
             && disk.get(k) != Some(v)
         {
@@ -143,13 +143,13 @@ impl Store {
             // Scrolling is saved all the time. If each of these took the place
             // of the backup, a note erased by mistake would be gone from it
             // within a moment. Only a change of the user's own work does.
-            let own = ["notes", "paint", "saved", "sets"]
+            let own = ["notes", "paint", "saved", "sets", "searches"]
                 .iter()
                 .any(|k| current.get(*k) != merged.get(*k));
             if file.exists() && (own || clear || !kept.exists()) {
                 let mut backup = current.clone();
                 if clear {
-                    for key in ["history", "before", "last"] {
+                    for key in ["history", "before", "last", "looked"] {
                         backup.as_object_mut().unwrap().remove(key);
                     }
                 }

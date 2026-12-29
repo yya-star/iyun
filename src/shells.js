@@ -98,7 +98,8 @@ const MENUS = {
     ["חיבור למאגר", press("connect")],
     ["הגדרות", () => settings()],
     ["-"],
-    v && ["סגירת הלשונית", () => $(".tab.active button:last-child").click()],
+    v && !tabs[active].pinned && ["סגירת הלשונית", () => closeTab(active), "Ctrl+W"],
+    shut.length && ["פתיחה מחדש של לשונית שנסגרה", reopenTab, "Ctrl+Shift+T"],
   ]],
   edit: ["עריכה", (v) => [
     v && ["העתקה עם מראה מקום", press("copy")],
@@ -407,7 +408,7 @@ const tabName = (s) =>
 function drawShell() {
   const name = shellName(),
     v = current();
-  document.title = v ? v.label + " - עיון" : "עיון 1.7";
+  document.title = v ? v.label + " - עיון" : "עיון 1.9";
   document.querySelectorAll("#tabs .tab button:first-child").forEach((b, i) => {
     const full = tabs[i]?.data.label;
     if (!full) return;

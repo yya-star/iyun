@@ -591,7 +591,7 @@ fn words_through_a_foreign_index() {
         m.as_object_mut()
             .unwrap()
             .extend(more.as_object().unwrap().clone());
-        w.find(&lib, &path, &m)
+        w.find(&lib, None, &path, &m)
     };
     let mut words = crate::words::Words::default();
     // Another index may stand in the usual place on the computer of a reader.
@@ -628,6 +628,7 @@ fn words_through_a_foreign_index() {
     );
     assert_eq!(r["items"][0]["q"], "מקור::בראשית::0");
     assert_eq!(r["items"][0]["parts"], json!([["שולחן ערוך", true]]));
+    assert_eq!((&r["items"][0]["bid"], &r["items"][0]["lid"]), (&json!(1), &json!(1)));
     let all = json!({"prefix":true,"spelling":true});
     let r = ask(&mut words, "שולחן ערוך", all.clone()).unwrap();
     assert_eq!(r["total"], 2);
@@ -636,6 +637,52 @@ fn words_through_a_foreign_index() {
     assert_eq!(r["total"], 0);
     let r = ask(&mut words, "ערוך שולחן", json!({"phrase":false})).unwrap();
     assert_eq!(r["total"], 1);
+    // Words near one another, and words which must not be there.
+    let near = |gap: u64, ordered: bool| json!({"how":"near","gap":gap,"ordered":ordered});
+    for (q, more, total) in [
+        ("ערוך שולחן", near(0, false), 1),
+        ("ערוך שולחן", near(9, true), 0),
+        ("שולחן ערוך", near(0, true), 1),
+        ("שולחן ערוך", json!({"how":"phrase"}), 1),
+        ("ערוך", json!({"how":"line"}), 2),
+        ("ערוך -שולחן", json!({}), 1),
+        ("ערוך", json!({"without":"שולחן"}), 1),
+        ("ערוך -שולחן", json!({"prefix":true,"spelling":true}), 0),
+    ] {
+        let r = ask(&mut words, q, more.clone()).unwrap();
+        assert_eq!(r["total"], total, "{q} {more}");
+    }
+    assert!(ask(&mut words, "-שולחן", json!({})).is_err());
+    assert!(ask(&mut words, "א ב ג ד ה ו ז", near(3, false)).is_err());
+    // With books of the user's own, after those of the library.
+    std::fs::create_dir_all(dir.join("mine")).unwrap();
+    std::fs::write(
+        dir.join("mine").join("שלי.txt"),
+        "פתיחה\nשולחן ועוד ערוך\n<b>שולחן</b> ערוך",
+    )
+    .unwrap();
+    std::fs::write(dir.join("mine").join("סריקה.pdf"), "x").unwrap();
+    crate::own::CHOSEN.with(|c| *c.borrow_mut() = Some(dir.join("mine")));
+    let own = Library::own(&path, &Default::default()).unwrap();
+    let mut mine = |q: &str, more: serde_json::Value| {
+        let mut m = json!({"q":q});
+        m.as_object_mut()
+            .unwrap()
+            .extend(more.as_object().unwrap().clone());
+        words.find(&lib, Some(&own), &path, &m).unwrap()
+    };
+    let r = mine("שולחן ערוך", json!({}));
+    assert_eq!((r["total"].as_u64(), r["unread"].as_u64()), (Some(2), Some(1)));
+    assert_eq!(r["items"][1]["q"], "מקור::שלי::2");
+    assert_eq!(r["parts"][1][1], "ספרים אישיים");
+    let r = mine("שולחן ערוך", json!({"node":r["parts"][1][0]}));
+    assert_eq!(r["total"], 1);
+    assert_eq!(mine("שולחן ערוך", near(1, true))["total"], 3);
+    assert_eq!(mine("שולחן ערוך -ועוד", near(1, true))["total"], 2);
+    std::fs::write(dir.join("mine").join("שלי.txt"), "אין כאן דבר").unwrap();
+    assert_eq!(mine("שולחן ערוך", near(1, true))["total"], 1);
+    crate::own::CHOSEN.with(|c| *c.borrow_mut() = None);
+    drop(own);
     let (tx, rx) = std::sync::mpsc::channel();
     let queue = crate::search_worker::SearchWorker::new(move |r| {
         let _ = tx.send(r);

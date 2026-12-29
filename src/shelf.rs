@@ -69,7 +69,7 @@ fn distance(a: &[char], name: &str, most: u32) -> Option<u32> {
 #[derive(Default)]
 pub struct Shelf {
     pub titles: Vec<(i64, String, String)>,
-    names: HashMap<String, Vec<i64>>,
+    pub(crate) names: HashMap<String, Vec<i64>>,
     by_id: HashMap<i64, String>,
     /// Books whose owners allowed them inside Otzaria only.
     reserved: BTreeSet<i64>,
@@ -80,6 +80,17 @@ pub struct Toc {
     level: i64,
     pub idx: i64,
     pub text: String,
+}
+impl Toc {
+    pub(crate) fn id(&self) -> i64 {
+        self.id
+    }
+    pub(crate) fn level(&self) -> i64 {
+        self.level
+    }
+    pub(crate) fn text(&self) -> &str {
+        &self.text
+    }
 }
 #[derive(Debug)]
 pub struct Place {
@@ -231,6 +242,7 @@ impl Library {
         })
     }
     pub(crate) fn toc_of(&self, bid: i64) -> Result<std::rc::Rc<Vec<Toc>>> {
+        self.fill(bid)?;
         if let Some(t) = self.tocs.borrow().get(&bid) {
             return Ok(t.clone());
         }
@@ -261,6 +273,7 @@ impl Library {
         Ok(out)
     }
     fn last_line(&self, bid: i64) -> Result<i64> {
+        self.fill(bid)?;
         Ok(self
             .c
             .query_row(
@@ -390,6 +403,7 @@ impl Library {
         }
     }
     fn by_tokens(&self, bid: i64, asked: &[String]) -> Result<Option<Place>> {
+        self.fill(bid)?;
         let title = self.title(bid).unwrap_or_default().to_string();
         if self.supports("select heRef from line") {
             let prefix = norm(&title);
@@ -694,6 +708,7 @@ impl Library {
     /// How to name one line, and how to open it again.
     pub fn reference(&self, bid: i64, lid: i64) -> Result<Value> {
         self.permitted(bid)?;
+        self.fill(bid)?;
         let title = self.title(bid).ok_or("הספר אינו במאגר")?;
         let line: i64 = self.c.query_row(
             "select lineIndex from line where id=? and bookId=?",
@@ -771,7 +786,7 @@ impl Library {
         Ok(json!({"cats":cats,"books":books}))
     }
     /// The headings above one line, from the outermost inwards.
-    fn headings_over(&self, bid: i64, line: i64) -> Result<Vec<Toc>> {
+    pub(crate) fn headings_over(&self, bid: i64, line: i64) -> Result<Vec<Toc>> {
         let mut chain: Vec<Toc> = vec![];
         for e in self.toc_of(bid)?.iter() {
             if e.idx > line {
@@ -785,6 +800,7 @@ impl Library {
         Ok(chain)
     }
     pub fn chain(&self, bid: i64, lid: i64) -> Result<Value> {
+        self.fill(bid)?;
         let line: i64 = self.c.query_row(
             "select lineIndex from line where id=? and bookId=?",
             [lid, bid],
@@ -796,6 +812,7 @@ impl Library {
     /// The book, the headings above a line, and its own number when the
     /// library numbers the lines as seifim, verses or halachot.
     pub fn place(&self, lid: i64, unit: impl Fn(i64, &str) -> Option<&'static str>) -> Result<Value> {
+        self.fill_line(lid)?;
         let (bid, line): (i64, i64) = self.c.query_row(
             "select bookId,lineIndex from line where id=?",
             [lid],

@@ -17,6 +17,8 @@ pub struct Library {
     index: bool,
     pub(crate) toc: bool,
     pub books: Vec<Book>,
+    /// Where the text is, when these are books of the user's own.
+    pub(crate) files: Option<crate::own::Files>,
 }
 fn key(k: &str) -> i64 {
     k.bytes().fold(0xcbf29ce484222325u64, |a, b| {
@@ -165,10 +167,29 @@ impl Library {
             index,
             toc,
             books,
+            files: None,
         };
         lib.load_shelf(&titles);
         lib.load_bases();
         Ok(lib)
+    }
+    /// A library without any of the fixed books.
+    pub(crate) fn bare(c: Connection, files: crate::own::Files) -> Self {
+        Self {
+            shelf: Default::default(),
+            bases: Default::default(),
+            tocs: Default::default(),
+            tur_titles: vec![],
+            tur_cache: Default::default(),
+            combined_tur: None,
+            c,
+            dict: vec![],
+            split: false,
+            index: false,
+            toc: true,
+            books: vec![],
+            files: Some(files),
+        }
     }
     fn bounds(&self, h: &Hit, id: i64) -> Result<Option<(i64, i64)>> {
         if !self.toc {
@@ -315,6 +336,7 @@ impl Library {
         markers: &mut Vec<Vec<Value>>,
     ) -> Result<Vec<String>> {
         self.permitted(id)?;
+        self.fill(id)?;
         let first = ids.len();
         let sql = if self.split {
             "select cast(c.content as blob),l.id from line l left join line_content c on l.id=c.id"
@@ -402,6 +424,7 @@ impl Library {
         from: i64,
         mut visit: impl FnMut(i64, Option<String>, String) -> bool,
     ) -> Result<()> {
+        self.fill(bid)?;
         let table = if self.split { "line_content" } else { "line" };
         let href = if self.supports("select heRef from line") {
             "l.heRef"
@@ -572,6 +595,20 @@ impl Library {
     pub(crate) fn supports(&self, sql: &str) -> bool {
         self.c.prepare(sql).is_ok()
     }
+    /// The commentaries on the lines of a source, as the reader asks for them.
+    pub fn links_of(&self, msg: &Value) -> Result<Value> {
+        let bid = msg["bid"].as_i64().ok_or("חסר מזהה ספר")?;
+        let ids = crate::some_lines(msg)?;
+        if let (Some(title), Some(n)) = (msg["tur"].as_str(), msg["siman"].as_u64()) {
+            let b = self
+                .books
+                .iter()
+                .find(|b| b.kind == 'U' && b.id == Some(bid) && b.title == title)
+                .ok_or("חלק הטור אינו מזוהה")?;
+            return self.tur_groups(b, n as u32, &ids, None);
+        }
+        self.links(bid, &ids)
+    }
     pub fn links(&self, bid: i64, ids: &[i64]) -> Result<Value> {
         if !self.supports("select sourceLineId,targetLineId,connectionTypeId from link")
             || !self.supports("select id,name from connection_type")
@@ -639,6 +676,7 @@ impl Library {
     }
     pub fn texts(&self, bid: i64, ids: &[i64]) -> Result<Value> {
         self.permitted(bid)?;
+        self.fill(bid)?;
         let table = if self.split { "line_content" } else { "line" };
         let href = if self.supports("select heRef from line") {
             "l.heRef"

@@ -205,6 +205,9 @@ const after = {
     remember();
   },
   status: () => drawStatus(),
+  walk: () => drawWalk(),
+  trail: () => drawTrail(),
+  week: () => drawToday(),
 };
 const pick_ = (o) => () => Object.entries(o);
 const OPTIONS = [
@@ -234,6 +237,11 @@ const OPTIONS = [
   ["words", "work", "בחירה בעכבר של מילים שלמות", "גרירה שנגמרת באמצע מילה בוחרת את כולה"],
   ["noteInk", "work", "סימון מקומות שיש עליהם הערה", "קו מתחת למילים ועיפרון בסוף השורה", null, { after: "paint", isNew: 1 }],
   ["arrows", "work", "חצים עוברים בין קטעים", "אחרי לחיצה על שורה או על פירוש. בכיבוי החצים גוללים", null, { isNew: 1 }],
+  ["preview", "work", "תצוגה מקדימה לתוצאות חיפוש", "ריחוף על תוצאה מציג את השורות שסביבה, לפני הפתיחה"],
+  ["walk", "work", "מעבר בין תוצאות חיפוש בזמן הקריאה", "פס קטן עם התוצאה הבאה והקודמת. גם F3 ו־Shift+F3", null, { after: "walk", isNew: 1 }],
+  ["trail", "screen", "נתיב מעל המקור", "המדף, הספר והסימן. לחיצה על כל שלב פותחת את השכנים שלו", null, { after: "trail" }],
+  ["week", "screen", "התאריך ופרשת השבוע בדף הבית", "עם שניים מקרא ואחד תרגום לכל יום, וסימון מה נלמד", null, { after: "week" }],
+  ["abroad", "screen", "סדר הפרשיות", "", pick_({ no: "ארץ ישראל", yes: "חוץ לארץ" }), { after: "week" }],
   ["rails", "screen", "סרגלי צד", "פס סמלים שפותח חלוניות לצד הטקסט", null, { after: "sides" }],
   ["status", "screen", "שורת מיקום בתחתית", "הסעיף שבו עומדים, מעבר לסעיף אחר וגודל האותיות", null, { after: "status", isNew: 1 }],
   ["daily", "screen", "הדף היומי בדף הבית", "", null, { isNew: 1 }],
@@ -252,7 +260,7 @@ const TABS = {
   screen: "חלוניות ודף הבית",
   tools: "כפתורים",
   start: "פתיחה ונתונים",
-  fresh: "חדש ב־1.7",
+  fresh: "חדש ב־1.9",
 };
 function setOption(o, value) {
   prefs[o.key] = value;
@@ -430,6 +438,19 @@ function settings(tab) {
     }
     if (settingsTab === "fresh")
       main.append(
+        node("h4", "קריאה וחיפוש"),
+        optionRow(option("preview"), draw),
+        optionRow(option("trail"), draw),
+        node("small", "הסימן ״?״ שבסוף הנתיב מספר על הספר ועל המחבר, ומשם אפשר לחפש בכל ספריו. בעץ הספרים אפשר להקליד גם שם של מחבר, ובלשונית ״הספר הפתוח״ יש חיפוש בתוכן העניינים."),
+        node("h4", "דף הבית"),
+        optionRow(option("week"), draw),
+        optionRow(option("abroad"), draw),
+        node("h4", "לשוניות ושמורים"),
+        node("small", "לחיצה ימנית על לשונית מצמידה אותה, סוגרת או מעבירה לחלון נפרד. לשונית מוצמדת חוזרת בפתיחה הבאה. Ctrl+Shift+T מחזיר לשונית שנסגרה. את המקורות השמורים אפשר לסדר בתיקיות, בגרירה או בכפתור שלידם."),
+        node("h4", "מגרסה 1.8"),
+        node("small", "בחיפוש אפשר לבחור אם המילים רצופות, קרובות זו לזו או בכל מקום באותה שורה, להוציא מילים מהתוצאות, ולחפש רק במפרשים על המקור הפתוח. הכפתור ״שמירת החיפוש״ שמעל התוצאות שומר אותו לפעם הבאה."),
+        optionRow(option("walk"), draw),
+        ownRows(),
         node("h4", "סגנון הממשק"),
         shellPicker(draw),
         node("small", "הסגנון הקלאסי הוא ברירת המחדל. כל סגנון זוכר את הצבעים והגופן שלו, והחזרה ל״עיון״ מחזירה את המסך כפי שהיה."),
@@ -441,9 +462,10 @@ function settings(tab) {
       );
     main.append(
       ...OPTIONS.filter((o) =>
-        settingsTab === "fresh" ? o.isNew : o.tab === settingsTab,
+        settingsTab === "fresh" ? o.isNew && o.key !== "walk" : o.tab === settingsTab,
       ).map((o) => optionRow(o, draw)),
     );
+    if (settingsTab === "start") main.append(ownRows());
     if (settingsTab !== "fresh")
       main.append(button("איפוס הלשונית הזאת", () => {
         resetOptions(settingsTab);
@@ -455,7 +477,7 @@ function settings(tab) {
           Object.keys(TABS).forEach(resetOptions);
           draw();
         }),
-        node("small", "עיון 1.7 · הנתונים נשמרים במחשב זה בלבד. האיפוס אינו נוגע בהערות, בהדגשות ובמקורות השמורים."),
+        node("small", "עיון 1.9 · הנתונים נשמרים במחשב זה בלבד. האיפוס אינו נוגע בהערות, בהדגשות ובמקורות השמורים."),
       );
     dialog.scrollTop = top;
   };
@@ -621,6 +643,28 @@ click("flip", () => {
   else openLook();
 });
 
+// The books of the user's own: how many there are, and where from.
+function ownRows() {
+  const box = node("div", "", "ownBooks"),
+    text = node("small", "בודק…"),
+    row = node("div", "", "row");
+  const draw = async (more) => {
+    const r = await ownPlace(more);
+    if (!r) return;
+    text.textContent =
+      (r.count ? r.count + " ספרים אישיים, והם מופיעים בעץ הספרים ובחיפוש. " : "") +
+      "ספר שמוסיפים באוצריא מופיע כאן מעצמו. אפשר גם לבחור תיקייה של קובצי TXT, Word, HTML, EPUB, ODT ו־Markdown, בלי להוסיף אותה באוצריא. הקבצים נקראים ואינם משתנים." +
+      (r.folder ? " התיקייה שנבחרה: " + r.folder : "");
+    row.replaceChildren(
+      button(r.folder ? "תיקייה אחרת" : "בחירת תיקייה", () => draw(), "shelf"),
+      ...(r.folder ? [button("הסרת התיקייה מהרשימה", () => draw({ off: true }))] : []),
+    );
+  };
+  box.append(node("h4", "ספרים אישיים"), text, row);
+  draw({ ask: true });
+  return box;
+}
+
 // All the actions in one list, with the settings and the open tabs.
 function actions() {
   const v = current(),
@@ -628,12 +672,14 @@ function actions() {
       ["פתיחת מקור חדש", () => show(-1), "Ctrl+L"],
       ["עץ הספרים", () => toggleTree(true), "F4"],
       ["חיפוש מילים או דיבור המתחיל", openSearch, "Ctrl+Shift+F"],
+      ["תיקיית ספרים אישיים", () => ownPlace()],
       ["מקורות שמורים", () => records("saved")],
       ["נפתחו לאחרונה", () => records("history")],
       ["הדגשות", () => allPaint()],
       ["הערות אישיות", allNotes],
       ["ייצוא ההערות ל־Word", () => (Object.keys(prefs.notes).length ? exportForm() : notice("אין הערות"))],
       ["סדרי לימוד", studySets],
+      ["פתיחה מחדש של לשונית שנסגרה", reopenTab, "Ctrl+Shift+T"],
       ["הדף היומי", () => id("daily").click()],
       ["הגדרות", () => settings()],
       ["ערכות צבע ומראה", openLook],
@@ -648,6 +694,9 @@ function actions() {
       ["הערה אישית", () => editNote(), "Ctrl+M"],
       ["מפרשים", togglePane, "F7"],
       ["הפניות", openRelated, "Ctrl+E"],
+      ["על הספר ועל המחבר", () => aboutBook(v.bid)],
+      ["הצמדת הלשונית וביטולה", () => pinTab(active)],
+      ["העברת הלשונית לחלון נפרד", () => toWindow(active)],
       ["מקרא הציונים", legend],
       ["הסתרת הציונים והצגתם", () => setMarkers(prefs.markers === "off" ? "native" : "off"), "F9"],
       ["ניקוד", togglePoints, "F6"],
@@ -749,19 +798,19 @@ function openActions() {
 // Said once, on the home page, with the way to switch each thing off.
 function drawFresh() {
   const box = id("fresh");
-  box.hidden = prefs.seen === "1.7" || !connection.path;
+  box.hidden = prefs.seen === "1.9" || !connection.path;
   if (box.hidden) return;
   const close = () => {
-    prefs.seen = "1.7";
+    prefs.seen = "1.9";
     save();
     box.hidden = true;
   };
   box.replaceChildren(
-    node("strong", "חדש בעיון 1.7"),
-    node("span", "הסגנון הקלאסי הוא ברירת המחדל, עם סרגלי צד וכפתור ניקוד. אפשר להחזיר את הסגנון הקודם בכל עת.", "grow"),
-    button("בחירת סגנון", () => {
+    node("strong", "חדש בעיון 1.9"),
+    node("span", "תצוגה מקדימה ליד תוצאות החיפוש, נתיב מעל המקור, ספרי המחבר, לשוניות מוצמדות, תיקיות לשמורים ופרשת השבוע.", "grow"),
+    button("לחיפוש", () => {
       close();
-      settings("look");
+      openSearch();
     }),
     button("מה נוסף ואיך מכבים", () => {
       close();

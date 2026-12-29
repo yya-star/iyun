@@ -1,0 +1,758 @@
+// Books of the user's own: those which were added in Otzaria, and those in a
+// folder that was chosen here.
+//
+// Otzaria registers such books in user_books.db, apart from its library, and
+// reads the text from the file itself each time. The same is done here: the
+// names are gathered into a small library in memory, and a book is read from
+// its file when it is first needed. Neither the files nor Otzaria's databases
+// are ever written to. All numbers of these books, of their lines and of their
+// categories are below zero, so that they are never taken for the library's.
+use crate::db::{clean, Library, Result};
+use crate::files::{self, Kind};
+use crate::parser::norm;
+use rusqlite::{params, Connection, OpenFlags};
+use std::{
+    cell::RefCell,
+    collections::{HashMap, HashSet},
+    hash::{Hash, Hasher},
+    path::{Path, PathBuf},
+    time::UNIX_EPOCH,
+};
+
+/// Room for the lines of one book in the number of a line.
+const ROOM: i64 = 1 << 24;
+/// Books of the chosen folder are numbered from here.
+const FOLDER: i64 = 1 << 24;
+const MOST: usize = 5000;
+const ROOT: &str = "ספרים אישיים";
+
+struct Source {
+    path: PathBuf,
+    kind: Kind,
+    /// Lines which Otzaria keeps by itself: the database and the book in it.
+    stored: Option<(PathBuf, i64)>,
+    /// The size and the time of the file as it was read.
+    loaded: Option<(u64, i64)>,
+}
+impl Source {
+    /// The file whose time tells that the text has changed.
+    fn watched(&self) -> &Path {
+        self.stored.as_ref().map_or(&self.path, |s| &s.0)
+    }
+    /// The lines of the book, and the references Otzaria gives them.
+    fn rows(&self, bid: i64, caches: &[PathBuf], now: (u64, i64)) -> Result<Rows> {
+        if let Some((db, id)) = &self.stored {
+            let list = stored(db, *id)?;
+            let text = list.iter().map(|l| l.1.as_str()).collect::<Vec<_>>();
+            let rows = files::parse("txt", text.join("\n").as_bytes())?;
+            // Lines are one to one only when none of them is broken.
+            let refs = if rows.len() == list.len() {
+                list.into_iter().map(|l| l.2).collect()
+            } else {
+                vec![]
+            };
+            return Ok((rows, refs));
+        }
+        let rows = match self.kind {
+            Kind::Pdf => return Err(Box::new(Outside { bid })),
+            Kind::Read => files::read(&self.path)?,
+            Kind::Cached => {
+                let ext = files::extension(&self.path);
+                let text = converted(caches, &self.path, now).ok_or_else(|| {
+                    format!("עיון אינה קוראת קובצי {ext} בעצמה. אפשר לפתוח את הספר פעם אחת באוצריא, או לשמור אותו כקובץ DOCX")
+                })?;
+                files::parse("txt", text.as_bytes())?
+            }
+        };
+        Ok((rows, vec![]))
+    }
+}
+type Rows = (Vec<files::Row>, Vec<Option<String>>);
+#[derive(Default)]
+pub struct Files {
+    list: RefCell<HashMap<i64, Source>>,
+    caches: Vec<PathBuf>,
+    pub stamp: u64,
+}
+/// A book which is opened by another program.
+#[derive(Debug)]
+pub struct Outside {
+    pub bid: i64,
+}
+impl std::fmt::Display for Outside {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        f.write_str("זה קובץ PDF, ואין בו טקסט שעיון יכולה להציג")
+    }
+}
+impl std::error::Error for Outside {}
+
+pub fn chosen_file() -> PathBuf {
+    crate::config().with_file_name("own.txt")
+}
+#[cfg(test)]
+thread_local! {
+    /// A folder for one test, instead of what the reader has chosen.
+    pub static CHOSEN: RefCell<Option<PathBuf>> = const { RefCell::new(None) };
+}
+/// The folder of books which was chosen here.
+pub fn folder() -> Option<PathBuf> {
+    if cfg!(test) {
+        #[cfg(test)]
+        return CHOSEN.with(|c| c.borrow().clone());
+    }
+    let s = std::fs::read_to_string(chosen_file()).ok()?;
+    Some(PathBuf::from(s.trim())).filter(|p| p.is_absolute())
+}
+/// Where Otzaria may keep its databases, beside the library or by itself.
+fn homes(db: &Path) -> Vec<PathBuf> {
+    let near = db
+        .ancestors()
+        .skip(1)
+        .take(2)
+        .map(|p| p.join("databases"))
+        .collect::<Vec<_>>();
+    // Tests do not depend on what is on the computer.
+    std::env::var_os("APPDATA")
+        .filter(|_| !cfg!(test))
+        .map(|p| PathBuf::from(p).join("otzaria").join("databases"))
+        .into_iter()
+        .chain(near)
+        .collect()
+}
+fn register(db: &Path) -> Option<PathBuf> {
+    homes(db)
+        .into_iter()
+        .map(|p| p.join("user_books.db"))
+        .find(|p| p.is_file())
+}
+/// The size of a file and its time, in milliseconds as Otzaria counts them.
+fn mark(p: &Path) -> Option<(u64, i64)> {
+    let m = std::fs::metadata(p).ok()?;
+    let t = m.modified().ok()?.duration_since(UNIX_EPOCH).ok()?;
+    Some((m.len(), t.as_millis() as i64))
+}
+/// Open a database of Otzaria so that nothing at all is written beside it.
+fn peek(p: &Path) -> Result<Connection> {
+    let mut wal = p.as_os_str().to_owned();
+    wal.push("-wal");
+    let busy = std::fs::metadata(&wal).is_ok_and(|m| m.len() > 0);
+    let flags = OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX;
+    let c = if busy {
+        Connection::open_with_flags(p, flags)?
+    } else {
+        // Without a journal the file is complete, and needs no lock either.
+        let mut uri = String::from("file:");
+        let text = p.to_string_lossy().replace('\\', "/");
+        // A drive begins after a slash, and a share after four.
+        if !text.starts_with('/') {
+            uri.push('/')
+        } else if text.starts_with("//") {
+            uri.push_str("//")
+        }
+        for ch in text.chars() {
+            match ch {
+                '%' => uri.push_str("%25"),
+                '?' => uri.push_str("%3f"),
+                '#' => uri.push_str("%23"),
+                _ => uri.push(ch),
+            }
+        }
+        uri.push_str("?immutable=1");
+        Connection::open_with_flags(uri, flags | OpenFlags::SQLITE_OPEN_URI)?
+    };
+    c.busy_timeout(std::time::Duration::from_secs(2))?;
+    c.execute_batch("pragma query_only=on; pragma trusted_schema=off;")?;
+    Ok(c)
+}
+/// The books in a folder, with the folders which lead to each.
+fn walk(dir: &Path, up: &[String], out: &mut Vec<(Vec<String>, PathBuf)>) {
+    let Ok(list) = std::fs::read_dir(dir) else {
+        return;
+    };
+    let mut list = list.flatten().collect::<Vec<_>>();
+    list.sort_by_key(|e| e.file_name());
+    for e in list {
+        let name = e.file_name().to_string_lossy().into_owned();
+        // Links are not followed, so a folder can not lead back to itself.
+        let Ok(t) = e.file_type() else { continue };
+        if out.len() >= MOST || name.starts_with(['.', '~']) {
+            continue;
+        }
+        if t.is_dir() && up.len() < 8 {
+            let mut up = up.to_vec();
+            up.push(name);
+            walk(&e.path(), &up, out)
+        } else if t.is_file() && files::kind(&files::extension(&e.path())).is_some() {
+            out.push((up.to_vec(), e.path()))
+        }
+    }
+}
+fn listed() -> Vec<(Vec<String>, PathBuf)> {
+    let mut out = vec![];
+    if let Some(dir) = folder() {
+        let name = dir
+            .file_name()
+            .map_or("תיקייה".into(), |n| n.to_string_lossy().into_owned());
+        walk(&dir, &[name], &mut out)
+    }
+    out
+}
+fn hash(v: impl Hash) -> u64 {
+    // The same in every run, for the numbers of books depend on it.
+    #[derive(Default)]
+    struct Fnv(u64);
+    impl Hasher for Fnv {
+        fn finish(&self) -> u64 {
+            self.0
+        }
+        fn write(&mut self, b: &[u8]) {
+            for b in b {
+                self.0 = (self.0 ^ *b as u64).wrapping_mul(1099511628211)
+            }
+        }
+    }
+    let mut h = Fnv(0xcbf29ce484222325);
+    v.hash(&mut h);
+    h.finish()
+}
+/// Changes whenever a book is added or removed, in Otzaria or in the folder.
+pub fn stamp(db: &Path) -> u64 {
+    let base = register(db);
+    let wal = base.as_ref().map(|p| p.with_file_name("user_books.db-wal"));
+    let mark = |p: &Option<PathBuf>| p.as_deref().and_then(mark);
+    hash((mark(&base), mark(&wal), listed())).max(1)
+}
+
+struct Shelf<'a> {
+    c: &'a Connection,
+    taken: &'a HashSet<String>,
+    used: HashSet<String>,
+    list: HashMap<i64, Source>,
+    titles: Vec<(i64, String)>,
+}
+impl Shelf<'_> {
+    fn category(&self, id: i64, parent: Option<i64>, title: &str, order: f64) -> Result<()> {
+        self.c.execute(
+            "insert or ignore into category values(?,?,?,?)",
+            params![-id, parent.map(|p| -p), title, order],
+        )?;
+        Ok(())
+    }
+    /// A name by which this book alone is called.
+    fn unique(&mut self, title: &str) -> String {
+        let title = clean(title);
+        let mut name = title.clone();
+        let mut n = 1;
+        while self.taken.contains(&norm(&name)) || !self.used.insert(norm(&name)) {
+            name = match n {
+                1 => format!("{title} (אישי)"),
+                n => format!("{title} (אישי {n})"),
+            };
+            n += 1
+        }
+        name
+    }
+    fn book(&mut self, id: i64, cat: Option<i64>, title: &str, order: f64, s: Source) -> Result<()> {
+        let name = self.unique(title);
+        self.c.execute(
+            "insert into book values(?,?,?,?)",
+            params![-id, cat.map(|c| -c), name, order],
+        )?;
+        self.titles.push((-id, name));
+        self.list.insert(-id, s);
+        Ok(())
+    }
+    /// The books which were added in Otzaria.
+    fn otzaria(&mut self, path: &Path) -> Result<()> {
+        let u = peek(path)?;
+        // Whole numbers in some of its versions, and fractions in others.
+        let order = |r: &rusqlite::Row| Ok::<_, rusqlite::Error>(r.get::<_, Option<f64>>(3)?.unwrap_or(0.0));
+        {
+            let mut st = u.prepare("select id,parentId,title,orderIndex from category")?;
+            let mut rows = st.query([])?;
+            while let Some(r) = rows.next()? {
+                self.category(r.get(0)?, r.get(1)?, &r.get::<_, String>(2)?, order(r)?)?
+            }
+        }
+        let has = |sql: &str| u.prepare(sql).is_ok();
+        let place = if has("select filePath from book") {
+            "filePath"
+        } else {
+            "null"
+        };
+        let mut st = u.prepare(&format!("select b.id,b.categoryId,b.title,b.orderIndex,{place},exists(select 1 from line l where l.bookId=b.id) from book b where b.title is not null order by b.id"))?;
+        let mut rows = st.query([])?;
+        while let Some(r) = rows.next()? {
+            let (id, cat): (i64, Option<i64>) = (r.get(0)?, r.get(1)?);
+            let title: String = r.get(2)?;
+            let file = PathBuf::from(r.get::<_, Option<String>>(4)?.unwrap_or_default());
+            let stored = r.get::<_, bool>(5)?;
+            let kind = files::kind(&files::extension(&file));
+            let kind = match kind {
+                Some(k) => k,
+                None if stored => Kind::Read,
+                None => continue,
+            };
+            if !(1..FOLDER).contains(&id) {
+                continue;
+            }
+            let source = Source {
+                path: file,
+                kind,
+                stored: stored.then(|| (path.to_owned(), id)),
+                loaded: None,
+            };
+            self.book(id, cat, &title, order(r)?, source)?
+        }
+        if let Ok(mut st) = u.prepare("select bookId,term from book_acronym") {
+            let rows = st.query_map([], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?)))?;
+            for (id, term) in rows.flatten() {
+                self.c
+                    .execute("insert into book_acronym values(?,?)", params![-id, term])?;
+            }
+        }
+        Ok(())
+    }
+    /// The books of the folder which was chosen here.
+    fn folder(&mut self) -> Result<()> {
+        let list = listed();
+        if list.is_empty() {
+            return Ok(());
+        }
+        let root: Option<i64> = self
+            .c
+            .query_row(
+                "select -id from category where title=? and parentId is null",
+                [ROOT],
+                |r| r.get(0),
+            )
+            .ok();
+        let mut next = FOLDER;
+        let root = match root {
+            Some(id) => id,
+            None => {
+                self.category(next, None, ROOT, 0.0)?;
+                next += 1;
+                next - 1
+            }
+        };
+        // What Otzaria has already registered is not shown twice.
+        let same = |p: &Path| p.to_string_lossy().replace('/', "\\").to_lowercase();
+        let known = self
+            .list
+            .values()
+            .map(|s| same(&s.path))
+            .collect::<HashSet<_>>();
+        let mut cats = HashMap::<Vec<String>, i64>::new();
+        for (n, (up, path)) in list.into_iter().enumerate() {
+            if known.contains(&same(&path)) {
+                continue;
+            }
+            let mut cat = root;
+            for i in 1..=up.len() {
+                cat = match cats.get(&up[..i]) {
+                    Some(id) => *id,
+                    None => {
+                        self.category(next, Some(cat), &up[i - 1], (1000 + next - FOLDER) as f64)?;
+                        cats.insert(up[..i].to_vec(), next);
+                        next += 1;
+                        next - 1
+                    }
+                }
+            }
+            // By the path, so that a note finds its book again another day.
+            let mut id = FOLDER + (hash(same(&path)) % (1 << 26)) as i64;
+            while self.list.contains_key(&-id) {
+                id += 1
+            }
+            let title = path
+                .file_stem()
+                .map(|s| s.to_string_lossy().into_owned())
+                .unwrap_or_default();
+            let kind = files::kind(&files::extension(&path)).unwrap();
+            let source = Source {
+                path,
+                kind,
+                stored: None,
+                loaded: None,
+            };
+            self.book(id, Some(cat), &title, n as f64, source)?
+        }
+        Ok(())
+    }
+}
+
+type Stored = (i64, String, Option<String>);
+/// The lines which Otzaria itself holds of a book, and their references.
+fn stored(db: &Path, book: i64) -> Result<Vec<Stored>> {
+    let u = peek(db)?;
+    let mut st =
+        u.prepare("select lineIndex,content,heRef from line where bookId=? order by lineIndex")?;
+    let rows = st.query_map([book], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?;
+    Ok(rows.collect::<rusqlite::Result<_>>()?)
+}
+/// The text which Otzaria has made of a file, if the file is still the same.
+fn converted(caches: &[PathBuf], file: &Path, now: (u64, i64)) -> Option<String> {
+    let c = peek(caches.iter().find(|p| p.is_file())?).ok()?;
+    let name = file.to_string_lossy();
+    c.query_row(
+        "select text from docx_text_cache where (filePath=?1 or substr(filePath,1,length(?1)+1)=?1||'#') and fileSize=?2 and lastModified=?3 order by length(text) limit 1",
+        params![name, now.0 as i64, now.1],
+        |r| r.get(0),
+    )
+    .ok()
+}
+
+impl Library {
+    /// The user's own books, under names which the library does not use.
+    pub fn own(db: &Path, taken: &HashSet<String>) -> Result<Self> {
+        let c = Connection::open_in_memory()?;
+        c.execute_batch(
+            "create table category(id integer primary key,parentId,title,orderIndex);
+             create table book(id integer primary key,categoryId,title,orderIndex);
+             create table line(id integer primary key,bookId,lineIndex,heRef,content);
+             create index line_place on line(bookId,lineIndex);
+             create table tocText(id integer primary key,text);
+             create table tocEntry(id integer primary key,bookId,level,textId,lineId);
+             create index toc_book on tocEntry(bookId);
+             create table line_note(lineId,noteIndex,charPos,body);
+             create index note_line on line_note(lineId);
+             create table book_acronym(bookId,term);",
+        )?;
+        let mut files = Files {
+            stamp: stamp(db),
+            caches: homes(db).into_iter().map(|p| p.join("cache.db")).collect(),
+            ..Default::default()
+        };
+        let mut shelf = Shelf {
+            c: &c,
+            taken,
+            used: HashSet::new(),
+            list: HashMap::new(),
+            titles: vec![],
+        };
+        c.execute_batch("begin")?;
+        if let Some(p) = register(db) {
+            // A register that can not be read must not hide the folder.
+            let _ = shelf.otzaria(&p);
+        }
+        shelf.folder()?;
+        let (list, titles) = (shelf.list, shelf.titles);
+        c.execute_batch("commit")?;
+        files.list = RefCell::new(list);
+        let mut lib = Self::bare(c, files);
+        lib.load_shelf(&titles);
+        Ok(lib)
+    }
+    /// How many books of the user's own there are.
+    pub fn own_count(&self) -> usize {
+        self.files.as_ref().map_or(0, |f| f.list.borrow().len())
+    }
+    pub fn own_stamp(&self) -> u64 {
+        self.files.as_ref().map_or(0, |f| f.stamp)
+    }
+    /// The file of a book, to be opened by another program.
+    pub fn own_file(&self, bid: i64) -> Option<PathBuf> {
+        let list = self.files.as_ref()?.list.borrow();
+        let s = list.get(&bid)?;
+        (s.path.is_absolute() && s.path.is_file()).then(|| s.path.clone())
+    }
+    /// Changes with the text of a book. None when its file is missing.
+    pub(crate) fn own_mark(&self, bid: i64) -> Option<u64> {
+        let list = self.files.as_ref()?.list.borrow();
+        mark(list.get(&bid)?.watched()).map(hash)
+    }
+    /// Changes with the text of any of the books.
+    pub(crate) fn own_marks(&self) -> u64 {
+        let Some(files) = &self.files else { return 0 };
+        let mut all = files
+            .list
+            .borrow()
+            .iter()
+            .map(|(id, s)| (*id, mark(s.watched())))
+            .collect::<Vec<_>>();
+        all.sort_unstable();
+        hash(all)
+    }
+    /// The text of a book for searching: each line, and then its notes. It is
+    /// read without being kept here.
+    pub(crate) fn own_lines(&self, bid: i64) -> Result<Vec<(u32, String)>> {
+        let files = self.files.as_ref().ok_or("אין ספרים אישיים")?;
+        let list = files.list.borrow();
+        let s = list.get(&bid).ok_or("הספר אינו במאגר")?;
+        let now = mark(s.watched()).ok_or("הקובץ אינו במקומו")?;
+        let mut out = vec![];
+        for (i, r) in s.rows(bid, &files.caches, now)?.0.into_iter().enumerate() {
+            out.push((i as u32, clean(&r.html)));
+            out.extend(r.notes.iter().map(|n| (i as u32, clean(&n.1))))
+        }
+        Ok(out)
+    }
+    /// See that the lines of a book are here, as its file is now.
+    pub(crate) fn fill(&self, bid: i64) -> Result<()> {
+        let Some(files) = &self.files else {
+            return Ok(());
+        };
+        let mut list = files.list.borrow_mut();
+        let Some(s) = list.get_mut(&bid) else {
+            return Ok(());
+        };
+        let Some(now) = mark(s.watched()) else {
+            return Err(format!("הקובץ של הספר אינו במקומו: {}", s.watched().display()).into());
+        };
+        if s.loaded == Some(now) {
+            return Ok(());
+        }
+        // What was drawn from a former state of the file is not kept.
+        s.loaded = None;
+        let (rows, refs) = s.rows(bid, &files.caches, now)?;
+        self.put(bid, &rows, &refs)?;
+        self.tocs.borrow_mut().remove(&bid);
+        s.loaded = Some(now);
+        Ok(())
+    }
+    /// The book to which a line belongs, by the number of the line.
+    pub(crate) fn fill_line(&self, lid: i64) -> Result<()> {
+        if self.files.is_some() && lid < 0 {
+            self.fill(lid / ROOM)?;
+        }
+        Ok(())
+    }
+    fn put(&self, bid: i64, rows: &[files::Row], refs: &[Option<String>]) -> Result<()> {
+        if rows.len() as i64 >= ROOM {
+            return Err("בקובץ יש יותר מדי שורות".into());
+        }
+        let title = self.title(bid).unwrap_or_default().to_string();
+        let own = norm(&title);
+        let bare = norm(title.split(" (אישי").next().unwrap_or(&title));
+        let tx = self.c.unchecked_transaction()?;
+        let low = bid * ROOM - ROOM;
+        for sql in [
+            "delete from line_note where lineId>?1 and lineId<?2",
+            "delete from tocText where id>?1 and id<?2",
+            "delete from tocEntry where id>?1 and id<?2",
+            "delete from line where id>?1 and id<?2",
+        ] {
+            tx.execute(sql, [low, bid * ROOM])?;
+        }
+        {
+            let mut line = tx.prepare("insert into line values(?,?,?,?,?)")?;
+            let mut head = tx.prepare("insert into tocEntry values(?1,?2,?3,?1,?1)")?;
+            let mut name = tx.prepare("insert into tocText values(?,?)")?;
+            let mut note = tx.prepare("insert into line_note values(?,?,?,?)")?;
+            let mut chain: Vec<(u8, String)> = vec![];
+            for (i, r) in rows.iter().enumerate() {
+                let id = bid * ROOM - 1 - i as i64;
+                if let Some(level) = r.level {
+                    let text = clean(&r.html).replace('\n', " ");
+                    if !text.is_empty() {
+                        name.execute(params![id, text])?;
+                        head.execute(params![id, bid, level])?;
+                        chain.retain(|h| h.0 < level);
+                        chain.push((level, text));
+                    }
+                }
+                let kept = refs.get(i).cloned().flatten();
+                let href = kept.filter(|r| r.starts_with(&title)).or_else(|| {
+                    let names = chain
+                        .iter()
+                        .map(|h| h.1.as_str())
+                        .filter(|t| norm(t) != own && norm(t) != bare)
+                        .collect::<Vec<_>>();
+                    (!names.is_empty()).then(|| format!("{title}, {}", names.join(", ")))
+                });
+                line.execute(params![id, bid, i as i64, href, r.html])?;
+                for (k, (at, text)) in r.notes.iter().enumerate() {
+                    note.execute(params![id, k as i64, *at as i64, text])?;
+                }
+            }
+        }
+        tx.commit()?;
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::App;
+    use serde_json::json;
+    fn library(name: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("iyun-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("databases")).unwrap();
+        std::fs::create_dir_all(dir.join("mine").join("חבורות")).unwrap();
+        Connection::open(dir.join("seforim.db"))
+            .unwrap()
+            .execute_batch(
+                "create table category(id integer primary key,parentId integer,title text,orderIndex);
+                 insert into category values(1,null,'תנך',1);
+                 create table book(id integer primary key,title text,categoryId integer,orderIndex);
+                 insert into book values(1,'בראשית',1,1);
+                 create table line(id integer primary key,bookId integer,lineIndex integer,content text,heRef text);
+                 insert into line values(1,1,0,'בראשית ברא','בראשית א א');
+                 create table tocText(id integer primary key,text text);
+                 create table tocEntry(id integer primary key,bookId integer,level integer,textId integer,lineId integer);",
+            )
+            .unwrap();
+        dir
+    }
+    /// The register as Otzaria makes it, with a book in a file, a book whose
+    /// lines it keeps by itself, and one it converted.
+    fn otzaria(dir: &Path) {
+        let mine = dir.join("mine");
+        std::fs::write(
+            mine.join("chidush.txt"),
+            "<h1>חידושי</h1>\nהקדמה\n<h2>סימן א</h2>\n<b>אמר</b> רבא\nועוד\n<h2>סימן ב</h2>\nסוף",
+        )
+        .unwrap();
+        std::fs::write(mine.join("old.doc"), b"binary").unwrap();
+        std::fs::write(mine.join("scan.pdf"), b"%PDF").unwrap();
+        let c = Connection::open(dir.join("databases").join("user_books.db")).unwrap();
+        c.execute_batch(
+            "create table category(id integer primary key,parentId integer,title text,level integer,orderIndex integer);
+             insert into category values(1,null,'ספרים אישיים',0,0),(2,1,'mine',1,0);
+             create table book(id integer primary key,categoryId integer,title text,orderIndex real,filePath text);
+             create table line(id integer primary key,bookId integer,lineIndex integer,content text,heRef text);
+             insert into line values(1,2,0,'<h2>פרק א</h2>',null),(2,2,1,'שורה שמורה','שמור, פרק א, א');
+             create table book_acronym(bookId integer,term text);
+             insert into book_acronym values(1,'חידו');",
+        )
+        .unwrap();
+        let path = |n: &str| mine.join(n).to_string_lossy().into_owned();
+        for (id, title, file) in [
+            (1, "חידושי", path("chidush.txt")),
+            (2, "שמור", String::new()),
+            (3, "בראשית", path("chidush.txt")),
+            (4, "ישן", path("old.doc")),
+            (5, "סרוק", path("scan.pdf")),
+            (6, "אבד", path("gone.txt")),
+        ] {
+            c.execute(
+                "insert into book values(?,2,?,?,?)",
+                params![id, title, id as f64, file],
+            )
+            .unwrap();
+        }
+        let (size, time) = mark(&mine.join("old.doc")).unwrap();
+        let k = Connection::open(dir.join("databases").join("cache.db")).unwrap();
+        k.execute_batch("create table docx_text_cache(filePath text,fileSize integer,lastModified integer,text text);")
+            .unwrap();
+        k.execute(
+            "insert into docx_text_cache values(?,?,?,'מן המטמון')",
+            params![path("old.doc") + "#legacy-word", size as i64, time],
+        )
+        .unwrap();
+    }
+    fn listing(dir: &Path) -> Vec<(PathBuf, Vec<u8>)> {
+        let mut out = std::fs::read_dir(dir)
+            .unwrap()
+            .map(|e| e.unwrap().path())
+            .map(|p| (p.clone(), std::fs::read(p).unwrap()))
+            .collect::<Vec<_>>();
+        out.sort();
+        out
+    }
+    #[test]
+    fn books_from_otzaria() {
+        let dir = library("own");
+        otzaria(&dir);
+        let before = listing(&dir.join("databases"));
+        let mut app = App::default();
+        app.load(dir.join("seforim.db"), false).unwrap();
+        let mut ask = |v| app.request(v).map_err(|e| e.to_string());
+        let r = ask(json!({"op":"browse"})).unwrap();
+        assert_eq!(r["cats"], json!([[1, "תנך"], [-1, "ספרים אישיים"]]));
+        let r = ask(json!({"op":"browse","cat":-1})).unwrap();
+        assert_eq!(r["cats"], json!([[-2, "mine"]]));
+        let r = ask(json!({"op":"browse","cat":-2})).unwrap();
+        assert_eq!(
+            r["books"],
+            json!([[-1, "חידושי"], [-2, "שמור"], [-3, "בראשית (אישי)"], [-4, "ישן"], [-5, "סרוק"], [-6, "אבד"]])
+        );
+        // The headings, and a place opened from them.
+        let r = ask(json!({"op":"headings","bid":-1})).unwrap();
+        assert_eq!(r["rows"][0][1], "סימן א", "{r}");
+        let r = ask(json!({"q":r["rows"][0][2]})).unwrap();
+        assert_eq!(r["bid"], -1);
+        assert_eq!(r["focus"], 2);
+        assert_eq!(r["lines"][3], "אמר רבא", "{r}");
+        let (lid, bid) = (r["ids"][3].clone(), r["bid"].clone());
+        let w = ask(json!({"op":"where","bid":bid,"lid":lid})).unwrap();
+        assert_eq!(w["label"], "חידושי, סימן א");
+        // By name, by an abbreviation, and by a heading.
+        for q in ["חידושי", "חידו", "חידושי סימן ב", "שמור", "ישן"] {
+            assert!(ask(json!({"q":q})).unwrap()["bid"].as_i64() < Some(0), "{q}");
+        }
+        let r = ask(json!({"q":"חידושי סימן ב"})).unwrap();
+        assert!(r["lines"].to_string().contains("סוף"), "{r}");
+        let r = ask(json!({"q":"ישן"})).unwrap();
+        assert_eq!(r["lines"], json!(["מן המטמון"]));
+        // The library comes first where the names are alike.
+        assert_eq!(ask(json!({"q":"בראשית א א"})).unwrap()["bid"], 1);
+        assert!(ask(json!({"q":"סרוק"})).unwrap_err().contains("PDF"));
+        assert!(ask(json!({"q":"אבד"})).unwrap_err().contains("gone.txt"));
+        let links = ask(json!({"op":"links","bid":-1,"ids":[lid]})).unwrap();
+        assert_eq!(links["groups"], json!([]));
+        let r = ask(json!({"op":"inside","bid":-1,"q":"אמר רבא"})).unwrap();
+        assert_eq!(r["items"].as_array().unwrap().len(), 1, "{r}");
+        let r = ask(json!({"op":"titles","q":"חידושי"})).unwrap();
+        assert_eq!(r["books"][0], json!([-1, "חידושי"]));
+        // A file which was changed is read again.
+        std::fs::write(dir.join("mine").join("chidush.txt"), "חדש לגמרי").unwrap();
+        let r = ask(json!({"q":"חידושי"})).unwrap();
+        assert_eq!(r["lines"], json!(["חדש לגמרי"]));
+        drop(app);
+        assert!(listing(&dir.join("databases")) == before);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+    #[test]
+    fn books_from_a_folder() {
+        let dir = library("folder");
+        std::fs::write(dir.join("mine").join("א.txt"), "תוכן").unwrap();
+        std::fs::write(
+            dir.join("mine").join("חבורות").join("שיעור.md"),
+            "# שער\nדברים",
+        )
+        .unwrap();
+        std::fs::write(dir.join("mine").join("x.exe"), "no").unwrap();
+        let mut app = App::default();
+        app.load(dir.join("seforim.db"), false).unwrap();
+        assert_eq!(app.request(json!({"op":"browse"})).unwrap()["cats"][1], json!(null));
+        CHOSEN.with(|c| *c.borrow_mut() = Some(dir.join("mine")));
+        let r = app.request(json!({"op":"browse"})).unwrap();
+        let root = r["cats"][1].clone();
+        assert_eq!(root[1], ROOT);
+        let r = app.request(json!({"op":"browse","cat":root[0]})).unwrap();
+        let r = app
+            .request(json!({"op":"browse","cat":r["cats"][0][0]}))
+            .unwrap();
+        assert_eq!(r["books"][0][1], "א");
+        assert_eq!(r["cats"][0][1], "חבורות");
+        let r = app.request(json!({"q":"שיעור"})).unwrap();
+        assert_eq!(r["lines"], json!(["שער", "דברים"]));
+        // The same numbers another day.
+        let bid = r["bid"].clone();
+        std::fs::write(dir.join("mine").join("0.txt"), "ועוד").unwrap();
+        let mut again = App::default();
+        again.load(dir.join("seforim.db"), false).unwrap();
+        assert_eq!(again.request(json!({"q":"שיעור"})).unwrap()["bid"], bid);
+        CHOSEN.with(|c| *c.borrow_mut() = None);
+        drop((app, again));
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+    #[test]
+    fn numbers() {
+        // The number of a line tells its book, also at both ends of the room.
+        for bid in [-1, -7, -(FOLDER + (1 << 26))] {
+            for i in [0, 1, ROOM - 2] {
+                let id = bid * ROOM - 1 - i;
+                assert_eq!(id / ROOM, bid, "{bid} {i}");
+                assert!(id > bid * ROOM - ROOM && id < bid * ROOM);
+                assert!(id.abs() < 1 << 53);
+            }
+        }
+        assert_eq!(hash("א"), hash("א"));
+        assert_ne!(hash("א"), hash("ב"));
+    }
+}

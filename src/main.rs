@@ -1,12 +1,15 @@
 #![cfg_attr(windows, windows_subsystem = "windows")]
+mod about;
 mod anchors;
 mod beside;
 mod db;
 mod desk;
 mod direct;
 mod docx;
+mod files;
 mod lookup;
 mod marks;
+mod own;
 #[cfg(windows)]
 mod paper;
 mod parser;
@@ -26,6 +29,11 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 /// Whether the size and place of the window are written down.
 static KEEP: AtomicBool = AtomicBool::new(true);
+/// A window which was opened from another one, for one source.
+fn asked_to_open() -> Option<String> {
+    let mut args = std::env::args().skip(1);
+    (args.next()? == "--open").then(|| args.next()).flatten()
+}
 fn config() -> PathBuf {
     PathBuf::from(std::env::var_os("APPDATA").unwrap_or_default())
         .join("Iyun")
@@ -58,13 +66,24 @@ fn discover() -> Vec<PathBuf> {
     v
 }
 /// What went wrong, together with names to choose from when there are any.
+/// The lines a request is about.
+pub fn some_lines(msg: &Value) -> db::Result<Vec<i64>> {
+    let ids: Vec<i64> = serde_json::from_value(msg["ids"].clone())?;
+    if ids.is_empty() || ids.len() > 20000 {
+        return Err("מספר שורות לא תקין".into());
+    }
+    Ok(ids)
+}
 fn failure(e: Box<dyn std::error::Error>) -> Value {
     let list = e.downcast_ref::<shelf::Choices>().map(|c| &c.list);
-    json!({"error":e.to_string(),"choices":list})
+    let outside = e.downcast_ref::<own::Outside>().map(|o| o.bid);
+    json!({"error":e.to_string(),"choices":list,"outside":outside})
 }
 #[derive(Default)]
 struct App {
     lib: Option<Library>,
+    /// Books which are not of the library but of the user.
+    own: Option<Library>,
     books: Vec<Book>,
     path: PathBuf,
     words: words::Words,
@@ -79,6 +98,8 @@ impl App {
         self.books = lib.books.clone();
         self.lib = Some(lib);
         self.path = path.clone();
+        self.own = None;
+        self.refresh_own();
         self.words = Default::default();
         if save {
             let file = config();
@@ -106,7 +127,9 @@ impl App {
                 if op == "changed" {
                     return Ok(json!({"prefs":prefs}));
                 }
-                return Ok(json!({"prefs":prefs,"commentators":marks::table()}));
+                return Ok(
+                    json!({"prefs":prefs,"commentators":marks::table(),"open":asked_to_open()}),
+                );
             }
             Some("recover") => {
                 let file = config().with_file_name("preferences.json");
@@ -150,8 +173,9 @@ impl App {
                 return Ok(json!({"cancel":true}));
             }
             Some("words") => {
+                self.refresh_own();
                 let lib = self.lib.as_ref().ok_or("יש לחבר מאגר")?;
-                return self.words.find(lib, &self.path, &msg);
+                return self.words.find(lib, self.own.as_ref(), &self.path, &msg);
             }
             Some("wordsPlace") => {
                 #[cfg(windows)]
@@ -220,7 +244,7 @@ impl App {
                     return Err("הקטע גדול מדי".into());
                 }
                 let bid = msg["bid"].as_i64().ok_or("חסר מזהה ספר")?;
-                return self.shelf()?.pins(bid, &ids, &books);
+                return self.lib_of(bid)?.pins(bid, &ids, &books);
             }
             Some("read") => {
                 let path = self.paper.as_ref().ok_or("אין קובץ שנשמר")?;
@@ -258,37 +282,134 @@ impl App {
                 let list = msg["ids"].as_array().ok_or("בקשה לא תקינה")?;
                 let out = list
                     .iter()
-                    .map(|id| id.as_i64().and_then(|id| shelf.place(id, unit).ok()))
+                    .map(|id| {
+                        let id = id.as_i64()?;
+                        let lib = if id < 0 { self.own.as_ref()? } else { shelf };
+                        lib.place(id, unit).ok()
+                    })
                     .collect::<Vec<_>>();
                 return Ok(json!({"places":out}));
             }
-            Some("browse") => return self.shelf()?.browse(msg["cat"].as_i64()),
-            Some("titles") => return Ok(self.shelf()?.search_titles(q)),
+            Some("browse") => {
+                let cat = msg["cat"].as_i64();
+                if let Some(cat) = cat.filter(|c| *c < 0) {
+                    return self.own.as_ref().ok_or("אין ספרים אישיים")?.browse(Some(cat));
+                }
+                let mut v = self.shelf()?.browse(cat)?;
+                if cat.is_none() {
+                    self.refresh_own();
+                    if let Some(own) = self.own.as_ref().filter(|o| o.own_count() > 0) {
+                        let mut more = own.browse(None)?;
+                        for k in ["cats", "books"] {
+                            if let (Some(l), Some(m)) = (v[k].as_array_mut(), more[k].as_array_mut())
+                            {
+                                l.append(m)
+                            }
+                        }
+                    }
+                }
+                return Ok(v);
+            }
+            Some("titles") => {
+                let mut v = self.shelf()?.search_titles(q);
+                if let Some(own) = &self.own {
+                    // The user's own come first. There are few of them.
+                    let mut more = own.search_titles(q);
+                    let n = v["total"].as_u64().unwrap_or(0) + more["total"].as_u64().unwrap_or(0);
+                    if let (Some(l), Some(m)) = (v["books"].as_array_mut(), more["books"].as_array_mut())
+                    {
+                        m.append(l);
+                        *l = std::mem::take(m)
+                    }
+                    v["total"] = json!(n)
+                }
+                return Ok(v);
+            }
+            // A folder of books of the user's own, or none.
+            Some("ownPlace") => {
+                if msg["off"] == true {
+                    let _ = std::fs::remove_file(own::chosen_file());
+                } else if msg["ask"] != true {
+                    #[cfg(windows)]
+                    match rfd::FileDialog::new().pick_folder() {
+                        Some(dir) => {
+                            let file = own::chosen_file();
+                            std::fs::create_dir_all(file.parent().unwrap())?;
+                            std::fs::write(file, dir.to_string_lossy().as_bytes())?;
+                        }
+                        None => return Ok(json!({"cancel":true})),
+                    }
+                }
+                self.refresh_own();
+                let count = self.own.as_ref().map_or(0, |o| o.own_count());
+                return Ok(json!({"folder":own::folder(),"count":count}));
+            }
+            Some("outside") => {
+                let bid = msg["bid"].as_i64().ok_or("חסר מזהה ספר")?;
+                let own = self.own.as_ref().ok_or("אין ספרים אישיים")?;
+                let file = own.own_file(bid).ok_or("הקובץ אינו במקומו")?;
+                desk::open(&file, None)?;
+                return Ok(json!({"ok":true}));
+            }
             Some("headings") => {
                 let bid = msg["bid"].as_i64().ok_or("חסר מזהה ספר")?;
-                return self.shelf()?.headings(bid, msg["parent"].as_i64());
+                return self.lib_of(bid)?.headings(bid, msg["parent"].as_i64());
             }
             Some("chain") => {
                 let get = |k: &str| msg[k].as_i64().ok_or("בקשה לא תקינה");
-                return self.shelf()?.chain(get("bid")?, get("lid")?);
+                return self.lib_of(get("bid")?)?.chain(get("bid")?, get("lid")?);
+            }
+            Some("around") => {
+                let get = |k: &str| msg[k].as_i64().ok_or("בקשה לא תקינה");
+                let more = msg["more"].as_i64().unwrap_or(4);
+                return self.lib_of(get("bid")?)?.around(get("bid")?, get("lid")?, more);
+            }
+            Some("trail") => {
+                let get = |k: &str| msg[k].as_i64().ok_or("בקשה לא תקינה");
+                return self.lib_of(get("bid")?)?.trail(get("bid")?, get("lid")?);
+            }
+            Some("heading") => {
+                let bid = msg["bid"].as_i64().ok_or("חסר מזהה ספר")?;
+                return self.lib_of(bid)?.find_heading(bid, q);
+            }
+            Some("about") => {
+                let bid = msg["bid"].as_i64().ok_or("חסר מזהה ספר")?;
+                return self.lib_of(bid)?.about(bid);
+            }
+            Some("author") => {
+                return self.shelf()?.author(msg["id"].as_i64().ok_or("בקשה לא תקינה")?)
+            }
+            Some("authors") => return self.shelf()?.authors(q),
+            Some("aliyah") => {
+                return self.shelf()?.aliyah(q, msg["part"].as_u64().unwrap_or(1) as usize)
+            }
+            // Another window of this program, with one source open in it.
+            Some("window") => {
+                std::process::Command::new(std::env::current_exe()?)
+                    .args(["--open", q])
+                    .spawn()?;
+                return Ok(json!({"ok":true}));
             }
             Some("openings") => return self.shelf()?.openings(q, msg["bid"].as_i64()),
             Some("inside") => {
                 let bid = msg["bid"].as_i64().ok_or("חסר מזהה ספר")?;
-                return self.shelf()?.inside(bid, q);
+                return self.lib_of(bid)?.inside(bid, q);
             }
             Some("where") => {
                 let get = |k: &str| msg[k].as_i64().ok_or("בקשה לא תקינה");
-                return self.shelf()?.reference(get("bid")?, get("lid")?);
+                return self.lib_of(get("bid")?)?.reference(get("bid")?, get("lid")?);
             }
             Some("related") => {
                 let bid = msg["bid"].as_i64().ok_or("חסר מזהה ספר")?;
                 let ids: Vec<i64> = serde_json::from_value(msg["ids"].clone())?;
+                if bid < 0 {
+                    return Ok(json!({"kinds":[],"more":false}));
+                }
                 return self.shelf()?.related(bid, &ids);
             }
             Some("cue") => {
                 let get = |k: &str| msg[k].as_i64().ok_or("בקשה לא תקינה");
-                return self.shelf()?.cue(
+                return self.lib_of(get("bid")?)?.cue(
                     get("bid")?,
                     get("lid")?,
                     get("at")?,
@@ -297,25 +418,16 @@ impl App {
                 );
             }
             Some("links") | Some("texts") => {
-                let lib = self.lib.as_ref().ok_or("יש לחבר מאגר")?;
                 let bid = msg["bid"].as_i64().ok_or("חסר מזהה ספר")?;
-                let ids: Vec<i64> = serde_json::from_value(msg["ids"].clone())?;
-                if ids.is_empty() || ids.len() > 20000 {
-                    return Err("מספר שורות לא תקין".into());
+                // Nothing in the library speaks of a book of the user's own.
+                if bid < 0 && msg["op"] == "links" {
+                    return Ok(json!({"groups":[]}));
                 }
+                let lib = self.lib_of(bid)?;
                 return if msg["op"] == "links" {
-                    if let (Some(title), Some(n)) = (msg["tur"].as_str(), msg["siman"].as_u64()) {
-                        let b = lib
-                            .books
-                            .iter()
-                            .find(|b| b.kind == 'U' && b.id == Some(bid) && b.title == title)
-                            .ok_or("חלק הטור אינו מזוהה")?;
-                        lib.tur_groups(b, n as u32, &ids, None)
-                    } else {
-                        lib.links(bid, &ids)
-                    }
+                    lib.links_of(&msg)
                 } else {
-                    lib.texts(bid, &ids)
+                    lib.texts(bid, &some_lines(&msg)?)
                 };
             }
             Some("toc") => {
@@ -369,7 +481,11 @@ impl App {
         }
         let alone = q.strip_prefix(beside::ALONE);
         if q.starts_with(shelf::PLACE) || alone.is_some() {
-            let lib = self.shelf()?;
+            let title = alone
+                .or(q.strip_prefix(shelf::PLACE))
+                .and_then(|s| s.rsplit_once("::"))
+                .map_or("", |s| s.0);
+            let lib = self.lib_named(title)?;
             let key = alone.map_or(q.to_string(), |s| format!("{}{s}", shelf::PLACE));
             let place = lib.locate(&key, 60)?.ok_or("הפניה לא תקינה")?;
             if msg["op"] == "hint" {
@@ -427,6 +543,16 @@ impl App {
                 // A name shared by many books is worth scanning only on Enter.
                 lib.locate(q, if msg["op"] == "hint" { 8 } else { 60 })
             });
+            // A book of the user's own, when the library has no such place.
+            let found = match found {
+                Some(Ok(Some(p))) => Some(Ok(Some(p))),
+                other => match self.own.as_ref().map(|o| o.locate(q, 8)) {
+                    Some(Ok(Some(p))) => Some(Ok(Some(p))),
+                    Some(Err(e)) if e.is::<own::Outside>() => Some(Err(e)),
+                    Some(Err(e)) if matches!(other, Some(Ok(None))) => Some(Err(e)),
+                    _ => other,
+                },
+            };
             if msg["op"] == "hint" {
                 if let Some(Ok(Some(place))) = found {
                     return Ok(json!({"hint":place.label,"options":[]}));
@@ -451,7 +577,8 @@ impl App {
                                 list: vec![typed],
                             }));
                         }
-                        let g = self.lib.as_ref().and_then(|l| l.guess(&typed));
+                        let near = |l: &Option<Library>| l.as_ref().and_then(|l| l.guess(&typed));
+                        let g = near(&self.lib).or_else(|| near(&self.own));
                         if let Some(g) = g {
                             return Err(Box::new(g));
                         }
@@ -497,7 +624,7 @@ impl App {
                 if translated != q && direct::recognize(&self.books, &translated).is_some() {
                     opts.insert(0, translated)
                 }
-                if let Some(lib) = &self.lib {
+                for lib in self.own.iter().chain(&self.lib) {
                     for t in lib.complete_title(q, 5) {
                         if !opts.contains(&t) {
                             opts.push(t)
@@ -666,8 +793,30 @@ impl App {
     fn shelf(&self) -> db::Result<&Library> {
         Ok(self.lib.as_ref().ok_or("יש לחבר מאגר")?)
     }
+    /// The library to which a book belongs. Books of the user's own are
+    /// numbered below zero.
+    fn lib_of(&self, bid: i64) -> db::Result<&Library> {
+        if bid < 0 {
+            return Ok(self.own.as_ref().ok_or("אין ספרים אישיים")?);
+        }
+        self.shelf()
+    }
+    fn lib_named(&self, title: &str) -> db::Result<&Library> {
+        let mine = |o: &&Library| o.shelf.titles.iter().any(|t| t.1 == title);
+        self.own.as_ref().filter(mine).map_or_else(|| self.shelf(), Ok)
+    }
+    /// Read the list of the user's own books again, if it has changed.
+    fn refresh_own(&mut self) {
+        let Some(lib) = &self.lib else { return };
+        let stamp = own::stamp(&self.path);
+        if self.own.as_ref().is_some_and(|o| o.own_stamp() == stamp) {
+            return;
+        }
+        let taken = lib.shelf.titles.iter().map(|t| norm(&t.1)).collect();
+        self.own = Library::own(&self.path, &taken).ok();
+    }
     fn open_place(&mut self, p: shelf::Place, q: &str, focus: Option<i64>) -> db::Result<Value> {
-        let lib = self.shelf()?;
+        let lib = self.lib_of(p.bid)?;
         let alone = q.starts_with(beside::ALONE);
         let key = |line: i64| match lib.section(p.bid, line) {
             Ok(s) => {
@@ -724,7 +873,7 @@ impl App {
                 }
             }
         }
-        let lib = self.shelf()?;
+        let lib = self.lib_of(p.bid)?;
         let (mut ids, mut markers) = (vec![], vec![]);
         let lines = lib.read_span(p.bid, p.lo, p.hi, &mut ids, &mut markers)?;
         let (credit, locked) = lib.credit(p.bid);
@@ -801,13 +950,16 @@ fn recall(window: &tao::window::Window) -> bool {
         return false;
     }
     window.set_inner_size(PhysicalSize::new(w as u32, h as u32));
-    window.set_outer_position(PhysicalPosition::new(x, y));
-    window.set_maximized(old["max"] == true);
+    // A second window does not hide the one it came from.
+    let aside = asked_to_open().is_some();
+    let by = if aside { 36 } else { 0 };
+    window.set_outer_position(PhysicalPosition::new(x + by, y + by));
+    window.set_maximized(old["max"] == true && !aside);
     true
 }
 #[cfg(windows)]
 fn keep_place(window: &tao::window::Window) {
-    if window.is_minimized() || !KEEP.load(Relaxed) {
+    if window.is_minimized() || !KEEP.load(Relaxed) || asked_to_open().is_some() {
         return;
     }
     let mut now = std::fs::read(place_file())
@@ -904,7 +1056,7 @@ fn main() {
         }
     });
     let window = WindowBuilder::new()
-        .with_title("עיון 1.7")
+        .with_title("עיון 1.9")
         .with_inner_size(LogicalSize::new(1080., 760.))
         .with_min_inner_size(LogicalSize::new(550., 475.))
         .with_visible(false)
@@ -933,7 +1085,9 @@ fn main() {
                         include_str!("reading.js"),
                         include_str!("look.js"),
                         include_str!("shells.js"),
-                        include_str!("roshem.js")
+                        include_str!("roshem.js"),
+                        include_str!("week.js"),
+                        include_str!("more.js")
                     ),
                 ),
         )
