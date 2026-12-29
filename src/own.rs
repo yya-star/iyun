@@ -57,12 +57,12 @@ impl Source {
             Kind::Pdf => {
                 use std::sync::atomic::Ordering::Relaxed;
                 if !crate::PDF_TEXT.load(Relaxed) || scanned(&self.path, now) {
-                    return Err(Box::new(Outside { bid }));
+                    return Err(Box::new(Outside { bid, why: None }));
                 }
-                let pages = crate::pdf::text_of(&self.path)?;
+                let pages = unread(bid, crate::pdf::text_of(&self.path))?;
                 if !crate::pdf::has_text(&pages) {
                     remember_scanned(&self.path, now);
-                    return Err(Box::new(Outside { bid }));
+                    return Err(Box::new(Outside { bid, why: None }));
                 }
                 files::pages(&pages)
             }
@@ -85,15 +85,25 @@ pub struct Files {
     caches: Vec<PathBuf>,
     pub stamp: u64,
 }
-/// A book which is opened by another program.
+/// A book which is opened by another program: a PDF file with no text, or
+/// one that could not be read (damaged, locked by a password, too big, or
+/// too slow). `why` says what went wrong, when something did.
 #[derive(Debug)]
 pub struct Outside {
     pub bid: i64,
+    pub why: Option<String>,
 }
 impl std::fmt::Display for Outside {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
-        f.write_str("זה קובץ PDF, ואין בו טקסט שעיון יכולה להציג")
+        match &self.why {
+            Some(why) => write!(f, "עיון לא הצליחה לקרוא את קובץ ה־PDF: {why}"),
+            None => f.write_str("זה קובץ PDF, ואין בו טקסט שעיון יכולה להציג"),
+        }
     }
+}
+/// A PDF file that could not be read still opens in another program.
+fn unread(bid: i64, pages: Result<Vec<String>>) -> Result<Vec<String>> {
+    pages.map_err(|e| Box::new(Outside { bid, why: Some(e.to_string()) }) as _)
 }
 impl std::error::Error for Outside {}
 
@@ -544,7 +554,8 @@ impl Library {
         let s = list.get(&bid).ok_or("הספר אינו במאגר")?;
         let now = mark(s.watched()).ok_or("הקובץ אינו במקומו")?;
         let rows = match s.rows(bid, &files.caches, now) {
-            Err(e) if e.is::<Outside>() => return Ok(vec![]),
+            // A file that could not be read counts as unread in the search.
+            Err(e) if e.downcast_ref::<Outside>().is_some_and(|o| o.why.is_none()) => return Ok(vec![]),
             r => r?.0,
         };
         let mut out = vec![];
@@ -879,6 +890,39 @@ mod tests {
         assert_eq!(off["total"], 0, "{off}");
         CHOSEN.with(|c| *c.borrow_mut() = None);
         drop((app, again));
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+    #[test]
+    fn unreadable_pdf_files_open_outside() {
+        // A damaged file, one locked by a password and one too big: each is
+        // offered to another program, with what went wrong.
+        let dir = library("pdfbad");
+        let data = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/data/pdf");
+        let mine = dir.join("mine");
+        std::fs::write(mine.join("damaged.pdf"), b"%PDF-1.4\n1 0 obj << /Type /Catalog").unwrap();
+        std::fs::copy(data.join("locked.pdf"), mine.join("locked.pdf")).unwrap();
+        let big = std::fs::File::create(mine.join("big.pdf")).unwrap();
+        big.set_len(65 * 1024 * 1024).unwrap();
+        drop(big);
+        CHOSEN.with(|c| *c.borrow_mut() = Some(mine.clone()));
+        let mut app = App::default();
+        app.load(dir.join("seforim.db"), false).unwrap();
+        for name in ["damaged", "locked", "big"] {
+            let e = app.request(json!({"q":name})).unwrap_err();
+            let out = e.downcast_ref::<Outside>();
+            assert!(out.is_some_and(|o| o.why.is_some()), "{name}: {e}");
+            assert!(e.to_string().starts_with("עיון לא הצליחה לקרוא"), "{name}: {e}");
+            assert_eq!(crate::failure(e)["outside"].is_i64(), true, "{name}");
+        }
+        // A file that took too long is offered the same way.
+        let slow: Result<Vec<String>> = Err("קריאת קובץ ה־PDF ארכה יותר מדי".into());
+        let e = unread(7, slow).unwrap_err();
+        assert_eq!(e.downcast_ref::<Outside>().map(|o| o.bid), Some(7));
+        assert!(e.to_string().contains("ארכה יותר מדי"));
+        // The search goes on past them.
+        assert!(app.request(json!({"op":"words","q":"בדף"})).is_ok());
+        CHOSEN.with(|c| *c.borrow_mut() = None);
+        drop(app);
         std::fs::remove_dir_all(dir).unwrap();
     }
     #[test]
