@@ -16,6 +16,7 @@ function apply() {
   document.body.dataset.density = prefs.density;
   document.body.classList.toggle("numbered", prefs.numbers);
   document.body.classList.toggle("flow", prefs.flow);
+  document.body.classList.toggle("columns", !!prefs.columns);
   id("markers").textContent = markerLabels[prefs.markers] + " ▾";
   id("points").textContent =
     { source: "ניקוד", vowels: "בלי טעמים", plain: "בלי ניקוד" }[prefs.marks] +

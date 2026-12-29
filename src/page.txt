@@ -25,6 +25,7 @@ logic: ui/session.js       # back and forward, the tabs of last time, another wi
 logic: ui/painting.js      # marked words, choosing words, the bar of actions on them
 logic: ui/sides.js         # the side strips and their panes, the tree beside the text
 logic: ui/notes-export.js  # the notes as a Word document
+logic: ui/columns.js       # the source and its commentaries in two columns
 logic: reading.js
 logic: look.js
 logic: shells.js

@@ -11,6 +11,21 @@ const ok = (v, what) => {
   if (!v) throw new Error("expected: " + what);
 };
 
+// The page is one script made of many files. A second function of the same
+// name silently takes the place of the first, so no name may come twice.
+test("no two functions of the page have the same name", async (p) => {
+  const seen = new Map(),
+    twice = [];
+  for (const s of p.$$("script")) {
+    for (const m of s.textContent.matchAll(/^(?:async )?function\*? *([\w$]+)/gm)) {
+      if (seen.has(m[1])) twice.push(m[1]);
+      seen.set(m[1], true);
+    }
+  }
+  ok(seen.size > 200, "the functions are found");
+  ok(!twice.length, "names that come twice: " + twice.join(", "));
+});
+
 test("the page connects to the sample library", async (p) => {
   ok(p.$("#connect.on"), "the library button is lit");
   ok(!p.$("#home").hidden, "the home button is there");
@@ -183,6 +198,46 @@ test("the setting hides the daily backups", async (p) => {
   ok(!p.$$("button").some((b) => b.textContent.includes("גיבויים יומיים")), "no button");
 });
 
+// The source and its commentaries in two columns, as another way to read.
+// The opening words of a comment stand out, with a dash after them when the
+// text has none, and are marked where they stand in the source.
+const commented = `insert into book values(40,'מפרש בדיקה על שולחן ערוך');
+  insert into line values(400,40,1,'מפרש בדיקה, קי, ג','<b>שורת בדיקה</b> פירוש של המילים האלה'),
+    (401,40,2,'מפרש בדיקה, קי, ד','שורת בדיקה שנייה - הסבר בלי הדגשה');
+  insert into link values(1,400,3),(2,401,3);`;
+test("two columns: opening words stand out and are marked in the source", async (p) => {
+  await p.openRef("יוד קי ג-ה");
+  p.eval("setOption(OPTIONS.find(o=>o.key==='columns'),true)");
+  await p.settle();
+  p.eval("current().which='all';drawGlosses(current())");
+  await p.settle();
+  ok(p.d.body.classList.contains("columns") && p.d.body.classList.contains("side"), "the columns stand side by side");
+  ok(!p.$("#commentPane").hidden, "the commentaries are shown");
+  const head = p.$("#columnsHead");
+  ok(head && !head.hidden && head.textContent.includes("כל המפרשים ל"), "the commentaries have a title line");
+  const card = p.$('#glosses .gloss[data-place="400"]');
+  ok(card, "the comment is shown");
+  const opening = card.querySelector(".opening");
+  ok(opening && opening.textContent === "שורת בדיקה", "the bold opening words are set apart: " + opening?.textContent);
+  ok(opening.hasAttribute("data-dash"), "a dash follows them");
+  const style = p.w.getComputedStyle(opening),
+    rest = p.w.getComputedStyle(card.querySelector("p"));
+  ok(style.fontWeight !== rest.fontWeight && style.fontSize !== rest.fontSize, "the opening words look different from the explanation");
+  ok(card.querySelector("p").textContent.startsWith("שורת בדיקה פירוש"), "the text itself is not changed");
+  const second = p.$('#glosses .gloss[data-place="401"] .opening');
+  ok(second && second.textContent === "שורת בדיקה שנייה" && !second.hasAttribute("data-dash"), "an opening before a dash, without a second dash");
+  const links = p.eval("columnLinks.map(l=>[l.place,l.p.dataset.lid??[...l.p.parentNode.children].indexOf(l.p),l.to-l.from])");
+  ok(links.some((l) => l[0] === 400) && links.some((l) => l[0] === 401), "the opening words are marked in the source: " + JSON.stringify(links));
+  ok(p.eval("goToComment(401)"), "the comment of marked words can be brought into view");
+  ok(p.$("#columnsChoose") && p.$("#choose"), "the choice of commentators stays");
+  p.click("#columnsChoose");
+  ok(p.$("#commentPane").classList.contains("chooseOpen"), "it opens from its folded button");
+  p.eval("setOption(OPTIONS.find(o=>o.key==='columns'),false)");
+  await p.settle();
+  ok(!p.d.body.classList.contains("columns"), "switched off");
+  ok(!p.$("#glosses .opening") && !p.eval("columnLinks.length"), "the usual way again, nothing marked");
+}, { sql: commented });
+
 // Every command that the list of all commands (Ctrl+K) offers runs without an
 // error, with a source open, with the side strips (as most people have them)
 // and without them. A command may open a dialog or a pane; it is closed again
@@ -269,9 +324,9 @@ test("the settings open on every page of theirs", async (p) => {
   }
 });
 
-function withFiles(files) {
-  const tmp = profile();
-  ownFolder(tmp, files);
+function withFiles(files, sql) {
+  const tmp = profile(sql);
+  if (Object.keys(files).length) ownFolder(tmp, files);
   return tmp;
 }
 
@@ -284,7 +339,7 @@ function withFiles(files) {
     ran++;
     let p;
     try {
-      p = await open(t.options.files ? { ...t.options, tmp: withFiles(t.options.files) } : t.options);
+      p = await open(t.options.files || t.options.sql ? { ...t.options, tmp: withFiles(t.options.files || {}, t.options.sql) } : t.options);
       await t.fn(p);
       await p.settle();
       if (p.errors.length) throw new Error("the page threw:\n" + p.errors.join("\n"));

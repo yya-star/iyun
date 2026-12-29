@@ -70,7 +70,8 @@ divider.ondblclick = () => {
 function positionPane(v) {
   splitWidth(v, layout(v).width || 46);
   document.body.classList.add("withPane");
-  document.body.classList.toggle("side", layout(v).mode === "side");
+  // Two columns always stand side by side.
+  document.body.classList.toggle("side", columnsOn() || layout(v).mode === "side");
   id("mode").textContent = layout(v).mode === "side" ? "⇩" : "⇄";
   id("mode").title =
     layout(v).mode === "side" ? "הצגה מתחת למקור" : "הצגה לצד המקור";
@@ -454,7 +455,8 @@ async function drawGlosses(v) {
   }
   box.textContent = "טוען פירושים…";
   let shown = 0,
-    missing = 0;
+    missing = 0,
+    cards = [];
   let frag = document.createDocumentFragment();
   for (let g of list) {
     let entries = g.entries.filter(
@@ -540,7 +542,13 @@ async function drawGlosses(v) {
         );
       const para = node("p", visibleText(item.text));
       para.classList.toggle("locked", !!g.locked);
+      // In two columns, the opening words stand out (see columns.js).
+      const opening = columnsOn() && commentOpening(item, para.textContent);
       addAnchors(para, item.text, item.markers, g.id, item.id);
+      if (opening) {
+        markOpening(para, opening.end, opening.dash);
+        cards.push({ place: e.id, refs, opening: visibleText(item.text).slice(0, opening.end) });
+      }
       card.append(line, para, links);
       card.dataset.place = e.id;
       card.readRefs = e.src;
@@ -560,6 +568,12 @@ async function drawGlosses(v) {
       ),
     );
   box.replaceChildren(frag);
+  linkOpenings(v, cards);
+  columnsHead(v);
+  if (wantedComment != null) {
+    goToComment(wantedComment);
+    wantedComment = null;
+  }
   reading.finish(box, $("section"), filter || v.line != null);
 }
 id("filterComments").oninput = () => {

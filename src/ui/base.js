@@ -105,6 +105,7 @@ let prefs = {
   ownSearch: true,
   pdfText: true,
   dailyBackups: true,
+  columns: false,
   history: [],
   saved: [],
   sets: [],

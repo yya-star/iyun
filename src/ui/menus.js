@@ -125,6 +125,14 @@ const viewItems = () => [
     },
   ],
   [
+    (prefs.columns ? "✓ " : "") + "מקור ומפרשים בשני טורים",
+    () => {
+      prefs.columns = !prefs.columns;
+      setColumns();
+      save();
+    },
+  ],
+  [
     (prefs.flow ? "✓ " : "") + "טקסט רציף",
     () => {
       prefs.flow = !prefs.flow;

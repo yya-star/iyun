@@ -194,6 +194,7 @@ function fonts() {
 // Every setting stands here once. From this table come the settings screen,
 // the pane beside the text and the list of actions.
 const after = {
+  columns: () => setColumns(),
   repaint: () => repaint(),
   sides: () => restoreSides(),
   paint: () => {
@@ -242,6 +243,7 @@ const OPTIONS = [
   ["trail", "screen", "נתיב מעל המקור", "המדף, הספר והסימן. לחיצה על כל שלב פותחת את השכנים שלו", null, { after: "trail" }],
   ["week", "screen", "התאריך ופרשת השבוע בדף הבית", "עם שניים מקרא ואחד תרגום לכל יום, וסימון מה נלמד", null, { after: "week" }],
   ["abroad", "screen", "סדר הפרשיות", "", pick_({ no: "ארץ ישראל", yes: "חוץ לארץ" }), { after: "week" }],
+  ["columns", "screen", "מקור ומפרשים בשני טורים", "המקור מימין וכל המפרשים משמאל, כל טור בגלילה משלו, דיבור המתחיל מודגש והמילים שלו מסומנות במקור", null, { after: "columns" }],
   ["rails", "screen", "סרגלי צד", "פס סמלים שפותח חלוניות לצד הטקסט", null, { after: "sides" }],
   ["status", "screen", "שורת מיקום בתחתית", "הסעיף שבו עומדים, מעבר לסעיף אחר וגודל האותיות", null, { after: "status", isNew: 1 }],
   ["daily", "screen", "הדף היומי בדף הבית", "", null, { isNew: 1 }],

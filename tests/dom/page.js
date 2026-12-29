@@ -22,10 +22,12 @@ process.on("unhandledRejection", (e) => {
 });
 const python = process.env.PYTHON || (process.platform === "win32" ? "python" : "python3");
 
-/** A fresh profile folder with the sample library of tests/sample.py. */
-function profile() {
+/** A fresh profile folder with the sample library of tests/sample.py, and
+ *  more of it when a test gives SQL to run on it. */
+function profile(sql = "") {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "iyun-dom-"));
-  cp.execFileSync(python, ["-c", "import sys;sys.path.insert(0,sys.argv[1]);import sample;sample.sample_library(sys.argv[2])", path.join(root, "tests"), tmp]);
+  const more = "class S:\n def seed(db): db.executescript(sys.argv[3])\n";
+  cp.execFileSync(python, ["-c", "import sys;sys.path.insert(0,sys.argv[1]);import sample\n" + more + "sample.sample_library(sys.argv[2],S if sys.argv[3] else None)", path.join(root, "tests"), tmp, sql]);
   return tmp;
 }
 

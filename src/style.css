@@ -3382,3 +3382,52 @@ body:has(#walk:not([hidden])) #toast {
 .dayBackup summary{cursor:pointer;color:var(--muted)}
 .dayNote{display:flex;flex-direction:column;padding:.25em .8em}
 .dayNote small{color:var(--muted)}
+
+/* The source and its commentaries in two columns (settings: מקור ומפרשים
+   בשני טורים). The columns are of the same width, each with a title line. */
+@media (min-width: 850px) {
+  .columns.side #spread {
+    grid-template-columns: minmax(0, 1fr) 15px minmax(0, 1fr);
+  }
+}
+.columns article h2,
+.columnsHead {
+  background: color-mix(in srgb, var(--gold) 30%, var(--paper));
+  border-radius: 6px;
+  padding: 2px 10px;
+  text-align: center;
+}
+.columnsHead {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+.columnsHead[hidden] {
+  display: none;
+}
+.columns #commentPane:not(.chooseOpen) #commentTabs {
+  display: none;
+}
+.columns #commentPane h4 {
+  text-align: center;
+}
+.columns .gloss .row,
+.columns .gloss .refs {
+  display: none;
+}
+.columns .gloss p {
+  margin: 0.4em 0;
+}
+.columns .opening {
+  font-size: 1.12em;
+  font-weight: 600;
+}
+.columns .opening[data-dash]::after {
+  content: " –";
+  font-weight: normal;
+}
+::highlight(commented) {
+  color: var(--accent);
+  text-decoration: underline;
+}
