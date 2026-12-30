@@ -108,7 +108,7 @@ const MENUS = {
     v && ["שמירת המקור", press("bookmark"), "Ctrl+D"],
     ["-"],
     ["הערות אישיות", allNotes],
-    ["הדגשות", () => allPaint(), "Ctrl+H"],
+    ["הדגשות", () => allPaint()],
   ]],
   view: ["תצוגה", (v) => [
     ...pointItems(),
@@ -209,7 +209,7 @@ const BAR = [
   ["back", "undo", "חזרה למקור שהיה פתוח (Alt+←)", press("goBack"), "", "", "goBack"],
   ["on", "redo", "שוב למקור שממנו חזרת (Alt+→)", press("goOn"), "", "", "goOn"],
   null,
-  ["comments", "book", "מפרשים (F7)", () => togglePane(), "", "pane", "next"],
+  ["comments", "book", "מפרשים (F7)", () => togglePane(), "", "pane", "copy"],
   ["links", "link", "הפניות (Ctrl+E)", () => pressView("related"), "", "related", "copy"],
   ["legend", "marks", "מקרא הציונים", () => pressView("legend"), "", "legend", "copy"],
   ["pair", "pair", "", () => id(pairWith()).click(), "", "", "copy"],

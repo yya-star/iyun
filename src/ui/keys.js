@@ -31,6 +31,7 @@ document.onkeydown = (e) => {
     if (!current()) closeSearchPage();
     q.focus({ preventScroll: true });
     q.select();
+    return;
   }
   if (e.ctrlKey && !e.shiftKey && !e.altKey && e.code == "KeyK") {
     e.preventDefault();
@@ -102,7 +103,13 @@ document.onkeydown = (e) => {
     copyChosen(true);
     return;
   }
-  if (e.ctrlKey && e.shiftKey && ["ArrowLeft", "ArrowRight"].includes(e.key)) {
+  // In a field these keys choose words, as everywhere.
+  if (
+    e.ctrlKey &&
+    e.shiftKey &&
+    ["ArrowLeft", "ArrowRight"].includes(e.key) &&
+    !e.target.closest("input,textarea,select,[contenteditable]")
+  ) {
     e.preventDefault();
     moveTab(active, active + (e.key === "ArrowLeft" ? 1 : -1));
     return;

@@ -278,7 +278,7 @@ async function paintChosen(c) {
   }
   save();
   if (viewing("ink")) {
-    const only = sides.right.body.dataset.only;
+    const only = sides[sideOf("ink")].body.dataset.only;
     allPaint(only ? Number(only) : null);
   }
 }

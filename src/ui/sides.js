@@ -192,7 +192,7 @@ function makeRails() {
   arrangeRails();
 }
 function openBooks() {
-  setView("right", "books");
+  setView(sideOf("books"), "books");
   document.body.classList.remove("focus");
   if (!id("dockBody").children.length) openTree();
   else followBook();
@@ -201,7 +201,7 @@ function openBooks() {
 }
 function toggleTree(on = !viewing("books")) {
   if (on) openBooks();
-  else if (viewing("books")) closeSide("right");
+  else if (viewing("books")) closeSide(sideOf("books"));
 }
 // Show again what was open, without taking the keyboard.
 let settling = false;

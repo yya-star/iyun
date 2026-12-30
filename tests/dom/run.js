@@ -1000,6 +1000,52 @@ test("the side strips: a pane moves to the other side and changes its place", as
   ok(strip("railL").includes("notes") && strip("railR")[0] === "books", "the reset puts them back");
   ok(p.eval("openView('right')") !== "notes", "and the pane that moved is closed");
 });
+test("a pane that moved to the other strip opens, closes and takes the keyboard there", async (p) => {
+  p.eval('settings("tools")');
+  await p.settle();
+  const where = p.$$("#panel .barEditor")[1].querySelector('[data-item="books"] select.railPlace');
+  where.value = "left";
+  where.dispatchEvent(new p.w.Event("change"));
+  await p.settle();
+  p.eval("dialog.open&&dialog.close();prefs.rails=true;innerWidth=1300;apply();placeSides()");
+  eq(p.eval('sideOf("books")'), "left", "the tree of books stands at the left");
+  p.eval("toggleTree(true)");
+  await p.settle();
+  eq(p.eval("openView('left')"), "books", "it opens there");
+  ok(p.eval('viewing("books")'), "and is known to be open");
+  p.eval("toggleTree()");
+  await p.settle();
+  ok(!p.eval('viewing("books")'), "the same button closes it");
+}, { rails: true });
+
+test("Ctrl+Shift with an arrow chooses words in a field, and does not move the tab", async (p) => {
+  await twoTabs(p);
+  const order = () => p.eval("tabs.map(t=>t.data.label).join('|')"),
+    before = order();
+  p.key("m", { ctrlKey: true });
+  await p.settle();
+  const press = (target, key = "ArrowLeft") => {
+    const e = new p.w.KeyboardEvent("keydown", { key, code: key, ctrlKey: true, shiftKey: true, bubbles: true, cancelable: true });
+    target.dispatchEvent(e);
+    return e.defaultPrevented;
+  };
+  ok(!press(p.$(".noteForm textarea")), "the key is left to the note being written");
+  p.eval("draft=null;dialog.close()");
+  ok(!press(p.$("#q")), "and to the field of the source");
+  eq(order(), before, "the tabs stand as they stood");
+  ok(press(p.d.body, "ArrowRight"), "outside a field it moves the tab");
+  ok(order() !== before, "and the tab moved");
+});
+
+test("the commentaries button of the top bar works at the last passage, and the menus name no key that does something else", async (p) => {
+  await p.openRef("יוד קי ג-ה");
+  p.eval("id('next').disabled = true; drawBar()");
+  const comments = p.$('#bar [data-bar="comments"]');
+  ok(comments && !comments.disabled, "the button is not put out with the next source");
+  const script = p.$$("script").map((s) => s.textContent).join("\n");
+  ok(!/"הדגשות",[^\n]*Ctrl\+H/.test(script), "the list of highlights is not shown with the key that paints");
+});
+
 test("the legend in a side strip follows a source opened again", async (p) => {
   await p.openRef("יוד קי ג-ה");
   p.key("F7");

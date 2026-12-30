@@ -267,7 +267,7 @@ async function write(next) {
       { once: true },
     );
   }
-  (railsOn() ? sides.left.body : panel).querySelector("textarea")?.focus();
+  (railsOn() ? sides[sideOf("notes")].body : panel).querySelector("textarea")?.focus();
 }
 function noteForm(wide = false) {
   const form = node("div", "", "noteForm" + (wide ? " wide" : "")),

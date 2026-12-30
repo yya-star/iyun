@@ -709,7 +709,7 @@ function goToPart() {
     );
 }
 click("flip", () => {
-  if (viewing("look") && railsOn()) closeSide("left");
+  if (viewing("look") && railsOn()) closeSide(sideOf("look"));
   else openLook();
 });
 

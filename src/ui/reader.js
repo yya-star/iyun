@@ -300,7 +300,7 @@ click("bookmark", () => {
   else prefs.saved.unshift({ q, label });
   markStar();
   save();
-  if (viewing("saved") && sides.right.body.dataset.list === "saved")
+  if (viewing("saved") && sides[sideOf("saved")].body.dataset.list === "saved")
     records("saved");
   notice(has ? "הוסר מהשמורים" : "המקור נשמר");
 });
