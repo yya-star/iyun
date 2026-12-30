@@ -1,10 +1,17 @@
 // Menus share keyboard navigation and keep their anchor inside small windows.
 const menu = id("menu");
 let anchor;
+// What to undo when the menu at the pointer is closed with nothing chosen.
+let undoMenu = null,
+  atPointer = false;
 function hideMenu() {
   anchor?.setAttribute("aria-expanded", "false");
   anchor = null;
   menu.hidden = true;
+  atPointer = false;
+  const undo = undoMenu;
+  undoMenu = null;
+  undo?.();
 }
 function dropdown(key, items) {
   let trigger = id(key);
@@ -32,6 +39,7 @@ function fillMenu(list) {
       continue;
     }
     let b = button(title, () => {
+      undoMenu = null;
       hideMenu();
       fn();
     });
@@ -51,9 +59,11 @@ function placeMenu(x, y) {
   menu.firstChild?.focus({ preventScroll: true });
 }
 // A menu where the pointer is, as for the right button on the text.
-function menuAt(x, y, list, owner) {
+function menuAt(x, y, list, owner, undo = null) {
   hideMenu();
   anchor = owner;
+  atPointer = true;
+  undoMenu = undo;
   fillMenu(list);
   placeMenu(x, y);
 }
@@ -79,7 +89,7 @@ function menuKeys(e) {
   return true;
 }
 document.addEventListener("pointerdown", (e) => {
-  if (!menu.contains(e.target) && !anchor?.contains(e.target)) hideMenu();
+  if (!menu.contains(e.target) && (atPointer || !anchor?.contains(e.target))) hideMenu();
 });
 window.addEventListener("resize", hideMenu);
 window.addEventListener("scroll", hideMenu);
