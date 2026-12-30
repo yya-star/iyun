@@ -285,7 +285,7 @@ const TABS = {
   screen: "חלוניות ודף הבית",
   tools: "כפתורים",
   start: "פתיחה ונתונים",
-  fresh: "חדש ב־2.0",
+  fresh: "חדש ב־2.1",
 };
 function setOption(o, value) {
   prefs[o.key] = value;
@@ -471,7 +471,10 @@ function settings(tab) {
     }
     if (settingsTab === "fresh")
       main.append(
-        node("h4", "בגרסה 2.0"),
+        node("h4", "בגרסה 2.1"),
+        node("small", "בחיפוש המילים אפשר לבחור ספרים או קטגוריות שלמות, שרק בהם ייעשה החיפוש. בתחתית הסרגל הימני יש כפתור לכל ההגדרות."),
+        ...["searchPlace", "openingBold", "openingMarks", "smallRails"].map((k) => optionRow(option(k), draw)),
+        node("h4", "מגרסה 2.0"),
         node("small", "כל אחד מאלה אפשר לכבות כאן או בלשונית שלו. סידור הסרגלים נמצא בלשונית ״כפתורים״, והמדריך מפרט כל אחד."),
         ...["columns", "multiComments", "oneScroll", "quietGlosses", "emptyComments", "noteRoom", "notePaper", "dailyBackups", "rightMenu", "ownSearch", "pdfText"].map((k) => optionRow(option(k), draw)),
         node("h4", "מגרסה 1.9"),
@@ -514,7 +517,7 @@ function settings(tab) {
           Object.keys(TABS).forEach(resetOptions);
           draw();
         }),
-        node("small", "עיון 2.0 · הנתונים נשמרים במחשב זה בלבד. האיפוס אינו נוגע בהערות, בהדגשות ובמקורות השמורים."),
+        node("small", "עיון 2.1 · הנתונים נשמרים במחשב זה בלבד. האיפוס אינו נוגע בהערות, בהדגשות ובמקורות השמורים."),
       );
     dialog.scrollTop = top;
   };
@@ -826,16 +829,16 @@ function openActions() {
 // Said once, on the home page, with the way to switch each thing off.
 function drawFresh() {
   const box = id("fresh");
-  box.hidden = prefs.seen === "2.0" || !connection.path;
+  box.hidden = prefs.seen === "2.1" || !connection.path;
   if (box.hidden) return;
   const close = () => {
-    prefs.seen = "2.0";
+    prefs.seen = "2.1";
     save();
     box.hidden = true;
   };
   box.replaceChildren(
-    node("strong", "חדש בעיון 2.0"),
-    node("span", "מקור ומפרשים בשני טורים, כמה מפרשים יחד, כתיבת חידושים בהערות עם גיבוי יומי, חיפוש בספרים אישיים וב־PDF, תפריט בלחיצה ימנית וסרגלים שאפשר לסדר.", "grow"),
+    node("strong", "חדש בעיון 2.1"),
+    node("span", "חיפוש רק בספרים שבוחרים, תוצאות החיפוש בסרגל, בחלונית או באזור העיון, הדגשה וסימון של דיבור המתחיל, וכפתור לכל ההגדרות בסרגל הימני.", "grow"),
     button("לחיפוש", () => {
       close();
       openSearch();

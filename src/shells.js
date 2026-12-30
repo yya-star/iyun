@@ -412,7 +412,7 @@ const tabName = (s) =>
 function drawShell() {
   const name = shellName(),
     v = current();
-  document.title = v ? v.label + " - עיון" : "עיון 2.0";
+  document.title = v ? v.label + " - עיון" : "עיון 2.1";
   document.querySelectorAll("#tabs .tab button:first-child").forEach((b, i) => {
     const full = tabs[i]?.data.label;
     if (!full) return;
