@@ -50,8 +50,14 @@ function categoryBranch(cat, title) {
 }
 function openPlace(query, e) {
   // From a pane a place opens here, and with Ctrl in a new tab.
-  const docked = !!e?.target.closest?.(".sidePane");
+  const paged = !!e?.target.closest?.("#searchPage"),
+    docked = !!e?.target.closest?.(".sidePane");
   dialog.close();
+  // From the search in the middle too: the source that was open stays.
+  if (paged && !e.ctrlKey) {
+    closeSearchPage();
+    return openAside(query);
+  }
   if (docked) {
     if (e.detail) document.activeElement?.blur();
     const name = sides.left.el.contains(e.target) ? "left" : "right";

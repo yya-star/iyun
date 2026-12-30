@@ -62,6 +62,11 @@ function placeSides() {
     // Without the strips only the books keep a place of their own.
     if (!railsOn() && prefs[name] !== "books" && !s.floating)
       prefs[name] = null;
+    // The search has a place of its own.
+    if (searchPlace() !== "side") {
+      if (prefs[name] === "search") prefs[name] = null;
+      if (s.over === "search") s.over = null;
+    }
     const view = openView(name),
       docked = !!view && !s.floating;
     if (docked) room -= width;
@@ -82,7 +87,10 @@ function placeSides() {
     id(el).hidden = !rail;
     id(el).style.top = top;
     for (const b of id(el).querySelectorAll("[data-view]"))
-      b.setAttribute("aria-pressed", String(b.dataset.view === openView(name)));
+      b.setAttribute(
+        "aria-pressed",
+        String(b.dataset.view === openView(name) || (b.dataset.view === "search" && searchPageOpen())),
+      );
   }
   id("railComments").setAttribute(
     "aria-pressed",
@@ -94,6 +102,7 @@ function placeSides() {
   id("library").setAttribute("aria-expanded", String(viewing("books")));
   document.body.classList.toggle("strips", rail > 0);
   drawShell();
+  placeSearchPage();
 }
 function setView(name, view) {
   const s = sides[name];
@@ -117,13 +126,15 @@ function closeSide(name) {
   setView(name, null);
 }
 function pressView(view) {
-  if (viewing(view)) closeSide(sideOf(view));
+  if (view === "search" && searchPageOpen()) closeSearchPage();
+  else if (viewing(view)) closeSide(sideOf(view));
   else views[view][2]();
 }
 // Where a list is shown: in its pane, or in the dialog without the strips.
 const sideTurn = new Map();
 function host(view, title, wide = false) {
-  if (!railsOn()) {
+  if (view === "search" && searchPlace() === "main") return openSearchPage();
+  if (!railsOn() || (view === "search" && searchPlace() === "dialog")) {
     modal(title, wide);
     return panel;
   }
@@ -172,6 +183,12 @@ function makeRails() {
   n.setAttribute("aria-label", "הערה על הקטע הנוכחי");
   n.append(node("span", "הערה על הקטע הנוכחי", "railTip"), node("span", "הערה", "railName"));
   b.after(n);
+  // All the settings, always at the foot of the right strip.
+  const all = button("", () => settings(), "tune");
+  all.id = "railSettings";
+  all.setAttribute("aria-label", "כל ההגדרות");
+  all.append(node("span", "כל ההגדרות", "railTip"), node("span", "הגדרות", "railName"));
+  id("railR").append(all);
   arrangeRails();
 }
 function openBooks() {

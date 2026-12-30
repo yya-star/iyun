@@ -87,6 +87,8 @@ function closePane() {
   save();
   resetPane();
   paintSource();
+  // Nothing is shown, so nothing is marked in the source either.
+  linkOpenings(v, []);
 }
 function togglePane() {
   if (current()?.pairMode === "cross") {
@@ -501,6 +503,7 @@ async function drawGlosses(v) {
   const below = new Set(layout(v).below || []),
     under = document.createDocumentFragment();
   if (!list.length) {
+    linkOpenings(v, []);
     box.textContent = v.groups.length
       ? "המפרשים שבחרת אינם מקושרים לקטע הזה. אפשר לשנות את הבחירה."
       : "לא נמצאו פירושים מקושרים לקטע הזה במאגר.";
@@ -601,11 +604,11 @@ async function drawGlosses(v) {
         );
       const para = node("p", visibleText(item.text));
       para.classList.toggle("locked", !!g.locked);
-      // In two columns, the opening words stand out (see columns.js).
-      const opening = columnsOn() && commentOpening(item, para.textContent);
+      // The opening words may stand out, here and in the source (columns.js).
+      const opening = (boldOpenings() || markedOpenings()) && commentOpening(item, para.textContent);
       addAnchors(para, item.text, item.markers, g.id, item.id);
       if (opening) {
-        markOpening(para, opening.end, opening.dash);
+        if (boldOpenings()) markOpening(para, opening.end, opening.dash);
         cards.push({ place: e.id, refs, opening: visibleText(item.text).slice(0, opening.end) });
       }
       card.append(line, para, links);
@@ -630,11 +633,11 @@ async function drawGlosses(v) {
   belowSource().replaceChildren(under);
   linkOpenings(v, cards);
   columnsHead(v);
+  reading.finish(box, $("section"), filter || v.line != null);
   if (wantedComment != null) {
     goToComment(wantedComment);
     wantedComment = null;
   }
-  reading.finish(box, $("section"), filter || v.line != null);
 }
 id("filterComments").oninput = () => {
   let v = current();

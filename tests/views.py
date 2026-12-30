@@ -93,6 +93,22 @@ def check(page):
     assert page.locator("#railR .railName").first.is_visible()
     assert page.locator("#railR").bounding_box()["width"] > narrow
     assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
+    # Narrower strips, with the names and without them.
+    small = lambda on: page.evaluate("on=>setOption(OPTIONS.find(o=>o.key==='smallRails'),on)", on)
+    for names in (True, False):
+        page.evaluate("on=>setOption(OPTIONS.find(o=>o.key==='railNames'),on)", names)
+        small(False)
+        page.wait_for_timeout(100)
+        usual, text = page.locator("#railR").bounding_box()["width"], page.locator("article").first.bounding_box()
+        small(True)
+        page.wait_for_timeout(100)
+        assert page.locator("#railR").bounding_box()["width"] < usual
+        assert page.locator("article").first.bounding_box()["width"] >= text["width"]
+        assert page.evaluate("[...document.querySelectorAll('.rail:not([hidden])')].every(r=>r.offsetWidth===stripWidth()&&[...r.querySelectorAll('button')].every(b=>!b.offsetWidth||b.offsetWidth<=r.clientWidth))")
+    small(False)
+    # The button of all the settings stands at the foot of the right strip.
+    strip, last = page.locator("#railR").bounding_box(), page.locator("#railSettings").bounding_box()
+    assert strip["y"] + strip["height"] - (last["y"] + last["height"]) < 12
     # A commentator under the source, the other in the pane.
     page.evaluate("current().which='all';drawGlosses(current())")
     first = page.evaluate("selected(current())[0].title")

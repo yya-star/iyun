@@ -20,6 +20,7 @@ function apply() {
   document.body.classList.toggle("quietGlosses", !!prefs.quietGlosses);
   document.body.classList.toggle("followWords", !!prefs.followWords);
   document.body.classList.toggle("railNames", !!prefs.railNames);
+  document.body.classList.toggle("smallRails", !!prefs.smallRails);
   document.body.classList.toggle("barNames", !!prefs.barNames);
   document.body.classList.toggle("notePaper", !!prefs.notePaper);
   document.body.classList.toggle("linkMarks", !!prefs.linkMarks);
@@ -84,12 +85,14 @@ async function pick() {
   }
   connect(v);
   lastSearch = {};
+  const searching = searchPageOpen();
   if (viewing("search")) openSearch();
   if (viewing("books")) openTree();
   let query = q.value;
   tabs = [];
   shut = [];
   show(-1);
+  if (searching) openSearch();
   if (query.trim()) openRef(query);
   else notice("המאגר חובר");
 }
@@ -460,6 +463,7 @@ async function openRef(t, newTab = false) {
     flashLine($("section").children[v.focus]);
 }
 function show(i) {
+  closeSearchPage();
   if (tabs[i]?.stub) return wake(i);
   reading.snapshot();
   reading.unbind();

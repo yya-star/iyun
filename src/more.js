@@ -247,14 +247,18 @@ function placePreview(b) {
   (beside ? dialog : document.body).append(view);
   view.classList.toggle("fixedView", beside);
   view.hidden = false;
-  const frame = (beside ? dialog : b.closest(".sidePane") || b).getBoundingClientRect(),
-    onLeft = frame.left + frame.width / 2 > innerWidth / 2 || beside,
-    room = (onLeft ? frame.left : innerWidth - frame.right) - 16;
+  // In the middle of the window the list leaves room at its left.
+  const page = b.closest("#searchPage"),
+    edge = page ? page.getBoundingClientRect().left : 0,
+    frame = (beside ? dialog : b.closest(".sidePane") || b).getBoundingClientRect(),
+    onLeft = frame.left + frame.width / 2 > innerWidth / 2 || beside || !!page,
+    room = (onLeft ? frame.left - edge : innerWidth - frame.right) - 16;
+  if (page && room < 240) return hidePreview();
   view.style.width = Math.max(240, Math.min(460, room)) + "px";
   const w = view.offsetWidth,
     h = view.offsetHeight,
     at = b.getBoundingClientRect();
-  view.style.left = Math.max(6, onLeft ? frame.left - w - 8 : Math.min(innerWidth - w - 6, frame.right + 8)) + "px";
+  view.style.left = Math.max(edge + 6, onLeft ? frame.left - w - 8 : Math.min(innerWidth - w - 6, frame.right + 8)) + "px";
   view.style.top = Math.max(8, Math.min(innerHeight - h - 8, beside ? frame.top : at.top - 60)) + "px";
 }
 dialog.addEventListener("close", () => {

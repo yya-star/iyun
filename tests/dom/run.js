@@ -7,6 +7,7 @@
 const { open, profile, ownFolder } = require("./page");
 const tests = [];
 const test = (name, fn, options = {}) => tests.push({ name, fn, options });
+const eq = (v, want, what) => ok(v === want, what + " (" + v + ", not " + want + ")");
 const ok = (v, what) => {
   if (!v) throw new Error("expected: " + what);
 };
@@ -265,6 +266,20 @@ test("the button of the left strip writes a note on the line being read", async 
   p.eval("prefs.tools.push('rail-note');apply()");
   ok(p.$("#railNote").classList.contains("off"), "and it can be put away");
 });
+test("all the settings open from the foot of the right strip", async (p) => {
+  await p.openRef("יוד קי ג-ה");
+  p.eval("prefs.rails=true;restoreSides()");
+  ok(p.$("#railR").lastElementChild.id === "railSettings", "the last button of the right strip");
+  p.click("#railSettings");
+  await p.settle();
+  ok(p.eval("dialog.open") && p.$("#panel .opt"), "the settings open");
+  p.eval("settings('tools')");
+  const row = p.$('.barRow[data-item="settings"] input');
+  row.checked = false;
+  row.dispatchEvent(new p.w.Event("change", { bubbles: true }));
+  ok(p.$("#railSettings").classList.contains("off"), "and it can be put away");
+  p.eval("dialog.close()");
+});
 test("the right button opens a menu for the words and their line", async (p) => {
   await p.openRef("יוד קי ג-ה");
   const line = p.$$("section p")[1],
@@ -336,6 +351,101 @@ test("the setting turns the search without an index off", async (p) => {
   ok(!box.querySelector(".ownOnly"), "no list of own books");
   ok(box.textContent.includes("אינדקס"), "the index is asked for, as before");
 }, { files: { "שיעורים.txt": "# פתיחה\nדין הנאה מאיסורין" } });
+
+// The search stands in the side pane, in a window or in the middle, and only
+// one of them is open at a time.
+test("the search opens in each of its three places, and closes there", async (p) => {
+  await p.openRef("יוד קי");
+  const label = p.eval("current().label");
+  const press = async () => {
+    p.key("f", { ctrlKey: true, shiftKey: true });
+    await p.settle();
+  };
+  const where = () => {
+    const at = p.$("#searchField");
+    return !at ? "" : at.closest("#searchPage") ? "main" : at.closest("dialog") ? "dialog" : at.closest(".sidePane") ? "side" : "?";
+  };
+  p.eval("prefs.rails=true;innerWidth=1300;placeSides()");
+  await press();
+  eq(where(), "side", "as before: the side pane");
+  for (const to of ["main", "dialog", "main", "side"]) {
+    const c = p.$("select.searchPlace");
+    c.value = to;
+    c.dispatchEvent(new p.w.Event("change", { bubbles: true }));
+    await p.settle();
+    eq(where(), to, "the choice inside the search moves it");
+    eq(p.$$("#searchField").length, 1, "one search at a time: " + to);
+    eq(!!p.$("dialog[open]"), to === "dialog", "the window: " + to);
+    eq(p.eval("searchPageOpen()"), to === "main", "the middle: " + to);
+  }
+  p.eval("prefs.searchPlace='main';leaveSearch()");
+  await p.settle();
+  ok(!p.eval("viewing('search')"), "the old place closes");
+  await press();
+  p.key("Escape");
+  await p.settle();
+  ok(!p.eval("searchPageOpen()"), "Esc brings the source back");
+  ok(!p.$("#reader").hidden && p.eval("current().label") === label, "the same source");
+});
+test("a result of the search in the middle opens the source, and the list comes back", async (p) => {
+  p.eval("prefs.searchPlace='main'");
+  await searchWords(p, "הנאה");
+  ok(p.eval("searchPageOpen()"), "the search is in the middle");
+  p.$("#searchPage .entry.result").click();
+  await p.settle();
+  ok(!p.eval("searchPageOpen()"), "the page of the search gives way");
+  ok(p.eval("current().book").includes("שיעורים"), "the source of the result is open");
+  p.eval("openSearch()");
+  await p.settle();
+  ok(p.$("#searchPage .entry.result"), "the results are still there");
+}, { files: { "שיעורים.txt": "# פתיחה\nדין הנאה מאיסורין\nשורה אחרת" } });
+test("the search is limited to the books that were chosen", async (p) => {
+  const names = (box) => [...box.querySelectorAll(".entry.result small:first-child")].map((e) => e.textContent).join("|");
+  let box = await searchWords(p, "הנאה");
+  ok(/ראשון/.test(names(box)) && /שני/.test(names(box)), "first in all the books: " + names(box));
+  p.click('[data-key="choose"]');
+  await p.settle();
+  const field = p.$('.scopePicker > input');
+  field.value = "ספר שני";
+  field.dispatchEvent(new p.w.Event("input", { bubbles: true }));
+  await p.settle();
+  p.$('.scopeBook input').click();
+  await p.settle();
+  ok(p.$(".chosenRow label").textContent.includes("ספר שני"), "the line above names the choice at once");
+  [...p.$$(".scopePicker button")].at(-1).click();
+  await p.settle();
+  ok(!/ראשון/.test(names(box)) && /שני/.test(names(box)), "only the chosen book: " + names(box));
+  p.$('[data-key="chosen"]').click();
+  await p.settle();
+  ok(/ראשון/.test(names(box)), "without the tick again in all of them");
+  // The choice is kept, by name, and what is not in the library is said.
+  p.eval("prefs.searchIn=[...prefs.searchIn,{id:987654,title:'ספר שאיננו'}];chosenSettled=null");
+  await p.eval("settleChosen()");
+  eq(p.eval("prefs.searchIn.map(x=>!!x.gone).join()"), "false,true", "a book that is gone is known as such");
+  eq(p.eval("chosenScope().books.length"), 1, "and is not searched");
+}, { files: { "ספר ראשון.txt": "# פתיחה\nדין הנאה מאיסורין", "ספר שני.txt": "# פתיחה\nעוד בדין הנאה" } });
+test("a chosen category takes in the books under it", async (p) => {
+  // The sample library has no categories, so they are answered here.
+  p.eval(`{ const real = call; call = async (op, more) => op !== "browse" ? real(op, more) :
+    more.cat === 1 ? { cats: [[2, "נשים"]], books: [[11, "ברכות"], [12, "שבת"]] } : { cats: [[1, "תלמוד"]], books: [] }; }`);
+  p.eval("openSearch()");
+  await p.settle();
+  p.click('[data-key="choose"]');
+  await p.settle();
+  const d = p.$(".scopeTree details"),
+    box = d.querySelector("summary > input");
+  box.click();
+  await p.settle();
+  eq(p.eval("prefs.searchIn[0].cat"), true, "the category is kept as one");
+  d.open = true;
+  await d.load();
+  await p.settle();
+  const under = [...d.querySelectorAll("input")].slice(1);
+  ok(under.length && under.every((c) => c.checked && c.disabled), "what is under it shows as chosen");
+  box.click();
+  await p.settle();
+  ok(under.every((c) => !c.checked && !c.disabled), "and is free again without it");
+}, { files: { "ספר ראשון.txt": "# פתיחה\nדין הנאה מאיסורין" } });
 
 // A PDF file with text is searched, and a line found in it is named by its
 // page. A scanned file is counted as having no text, and noted in the tree.
@@ -447,6 +557,47 @@ test("two columns: opening words stand out and are marked in the source", async 
   await p.settle();
   ok(!p.d.body.classList.contains("columns"), "switched off");
   ok(!p.$("#glosses .opening") && !p.eval("columnLinks.length"), "the usual way again, nothing marked");
+}, { sql: commented });
+
+// The opening words have two switches of their own, in the usual view too.
+test("the opening words: emphasis and marking, each by its own switch", async (p) => {
+  await p.openRef("יוד קי ג-ה");
+  const set = async (key, on) => {
+    p.eval(`setOption(OPTIONS.find(o=>o.key==='${key}'),${on})`);
+    await p.settle();
+  };
+  p.eval("current().expanded||togglePane()");
+  await p.settle();
+  p.eval("current().which='all';drawGlosses(current())");
+  await p.settle();
+  const now = () => (p.$("#glosses .opening") ? "bold" : "") + "|" + (p.eval("columnLinks.length") ? "marked" : "");
+  eq(now(), "|", "the usual view as it was");
+  await set("openingBold", true);
+  eq(now(), "bold|", "only the emphasis");
+  await set("openingBold", false);
+  await set("openingMarks", true);
+  eq(now(), "|marked", "only the marking");
+  ok(!p.d.body.classList.contains("columns"), "without the two columns");
+  p.eval("closePane()");
+  await p.settle();
+  eq(now().split("|")[1], "", "nothing is marked when the commentaries are closed");
+  p.eval("togglePane()");
+  await p.settle();
+  p.eval("current().which='all';drawGlosses(current())");
+  await p.settle();
+  await set("openingMarks", false);
+  await set("columns", true);
+  eq(now(), "|", "the columns without either of them");
+  // Until they are set they go with the columns, and the settings show it.
+  p.eval("prefs.openingBold=prefs.openingMarks=null;repaint()");
+  await p.settle();
+  eq(now(), "bold|marked", "never set: with the columns");
+  p.eval("settings('marks')");
+  await p.settle();
+  ok(p.$('.opt[data-key="openingBold"] input').checked, "and the switch says so");
+  p.eval("dialog.close()");
+  await set("columns", false);
+  eq(now(), "|", "and without them");
 }, { sql: commented });
 
 // The clean reading of the commentaries is on by default, and its setting

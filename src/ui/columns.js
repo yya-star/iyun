@@ -1,15 +1,18 @@
 // The source and its commentaries in two columns side by side: the source on
 // the right and all the commentaries on the left, each column with a title
-// line of its own and scrolled by itself. A comment is a paragraph that opens
-// with its opening words (the dibur hamatchil) in larger letters, then a dash
-// and the explanation. The opening words, where they stand in the source, are
-// marked there, and a press on them brings their comment into view.
-// It is another way to read, beside the usual one, and has a switch of its own
-// in the settings. The choice of commentators stays in the pane, folded under
+// line of its own and scrolled by itself. It is another way to read, beside the
+// usual one, and has a switch of its own in the settings. The choice of commentators stays in the pane, folded under
 // a button.
 let columnLinks = [],
   wantedComment = null;
 const columnsOn = () => !!prefs.columns;
+// Two more switches, for the columns and for the usual view alike. With the
+// first a comment opens with its opening words (the dibur hamatchil) in larger
+// letters, then a dash and the explanation. With the second these words are
+// marked where they stand in the source, and a press on them brings their
+// comment into view. Until one is set it goes with the two columns.
+const boldOpenings = () => prefs.openingBold ?? columnsOn(),
+  markedOpenings = () => prefs.openingMarks ?? columnsOn();
 
 // Where the opening words of a comment end in its text, and whether a dash has
 // to be shown after them. The library marks them in bold in many books;
@@ -63,7 +66,7 @@ function openingWords(text) {
 // Marks in the source the opening words of the comments that are shown.
 function linkOpenings(v, cards) {
   columnLinks = [];
-  if (!columnsOn() || v !== current()) return paintLinks();
+  if (!markedOpenings() || v !== current()) return paintLinks();
   const lines = $("section").children;
   for (const { place, refs, opening } of cards) {
     let words = openingWords(opening);
@@ -104,23 +107,42 @@ function paintLinks() {
 
 // The comment of the words that were pressed comes into view.
 function goToComment(place) {
-  const card = $(`#glosses .gloss[data-place="${CSS.escape(String(place))}"]`);
+  const card = $(`:is(#glosses, #belowSource) .gloss[data-place="${CSS.escape(String(place))}"]`);
   if (!card) return false;
+  // Beside the source only the commentaries move, not the page.
+  const y = window.scrollY,
+    seen = () => {
+      const r = card.getBoundingClientRect();
+      return r.top >= 0 && r.top < innerHeight - 40;
+    };
   card.scrollIntoView({ block: "start" });
+  if (document.body.classList.contains("side") && innerWidth >= 850) {
+    window.scrollTo(0, y);
+    if (!seen()) card.scrollIntoView({ block: "nearest" });
+  }
   card.classList.add("flash");
   setTimeout(() => card.classList.remove("flash"), 2400);
   return true;
 }
-$("section").addEventListener("click", (e) => {
-  if (!columnsOn() || !columnLinks.length || !document.caretRangeFromPoint) return;
-  const at = document.caretRangeFromPoint(e.clientX, e.clientY);
-  if (!at) return;
-  const hit = columnLinks.find((l) => l.range?.isPointInRange(at.startContainer, at.startOffset));
-  if (!hit) return;
-  // Choosing the line draws the commentaries again, and then the comment is shown.
-  wantedComment = hit.place;
-  goToComment(hit.place);
-});
+// Heard before the line itself, which redraws the page: after it the words may
+// stand elsewhere, and a second press on a line would let go of it.
+$("section").addEventListener(
+  "click",
+  (e) => {
+    wantedComment = null;
+    if (!markedOpenings() || !columnLinks.length || !document.caretRangeFromPoint) return;
+    if (e.target.closest("button, a") || !window.getSelection().isCollapsed) return;
+    const at = document.caretRangeFromPoint(e.clientX, e.clientY);
+    if (!at) return;
+    const hit = columnLinks.find((l) => l.range?.isPointInRange(at.startContainer, at.startOffset));
+    if (!hit) return;
+    if (hit.p.classList.contains("lineFocus")) {
+      e.stopPropagation();
+      goToComment(hit.place);
+    } else wantedComment = hit.place; // shown once the line is chosen and drawn
+  },
+  true,
+);
 
 // The title line of the commentaries column, and the folded choice of
 // commentators.

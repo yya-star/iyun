@@ -1998,7 +1998,7 @@ dialog.wide {
   margin-inline-start: 6px;
 }
 .places .chosen,
-:is(dialog, .sidePane) .row .chosen {
+:is(dialog, .sidePane, #searchPage) .row .chosen {
   background: var(--press);
   color: var(--pressInk);
 }
@@ -2202,6 +2202,13 @@ body[data-tone="dark"] .ink3 {
 .rail button[aria-pressed="true"] {
   color: var(--accent);
   background: color-mix(in srgb, var(--accent) 15%, transparent);
+}
+/* At the foot of the strip. The cards interface has a button of its own. */
+.rail #railSettings {
+  margin-top: auto;
+}
+[data-shell="cards"] #railSettings {
+  display: none;
 }
 .railTip {
   position: absolute;
@@ -3419,11 +3426,11 @@ body:has(#walk:not([hidden])) #toast {
 .columns .gloss p {
   margin: 0.4em 0;
 }
-.columns .opening {
+.gloss .opening {
   font-size: 1.12em;
   font-weight: 600;
 }
-.columns .opening[data-dash]::after {
+.gloss .opening[data-dash]::after {
   content: " –";
   font-weight: normal;
 }
@@ -3490,6 +3497,45 @@ body.railNames:not([data-shell="cards"]) .railName {
   display: block;
   font-size: 11.5px;
   line-height: 1.2;
+}
+/* Narrower side strips (settings: סרגלי צד צרים יותר). The widths stand also
+   in stripWidth(). */
+body.smallRails:not([data-shell="cards"]) .rail {
+  width: 30px;
+  gap: 3px;
+  padding: 6px 3px;
+}
+body.smallRails:not([data-shell="cards"]) .rail button {
+  width: 24px;
+  height: 24px;
+}
+body.smallRails .rail button svg {
+  width: 15px;
+  height: 15px;
+}
+body.smallRails.railNames:not([data-shell="cards"]) .rail {
+  width: 50px;
+}
+body.smallRails.railNames:not([data-shell="cards"]) .rail button {
+  width: 44px;
+  height: auto;
+  min-height: 32px;
+  padding: 2px 0;
+}
+body.smallRails.railNames:not([data-shell="cards"]) .railName {
+  font-size: 10.5px;
+}
+@media (min-width: 940px) {
+  body.smallRails[data-shell="cards"] .rail {
+    width: 66px;
+    padding-inline: 2px;
+  }
+}
+@media (min-height: 761px) {
+  body.smallRails[data-shell="cards"] .rail button {
+    min-height: 43px;
+    padding: 3px 1px;
+  }
 }
 /* All the commentators one after another, with one scroll for all of them
    (settings: כל המפרשים בגלילה אחת). */
@@ -3661,4 +3707,91 @@ body.flow #spread .aligned {
 }
 #statusOff {
   margin-inline-start: 4px;
+}
+
+/* The search in the middle of the window, in place of the text. */
+#searchPage {
+  position: fixed;
+  right: var(--right, 0);
+  left: var(--left, 0);
+  bottom: var(--foot);
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  background: var(--paper);
+  container-type: inline-size;
+}
+#searchPage .sideHead {
+  padding-inline: 20px 12px;
+  border-bottom: 1px solid var(--line);
+}
+#searchPage .sideBody {
+  padding: 10px 20px 60px;
+  font-size: 16px;
+}
+#searchPage .sideBody > * {
+  max-width: 860px;
+}
+@container (min-width: 720px) {
+  #searchPage.withPreview .sideBody > * {
+    max-width: min(860px, 60cqi);
+  }
+}
+/* The text behind does not move meanwhile. */
+html:has(body.searching) {
+  overflow: hidden;
+  scrollbar-gutter: stable;
+}
+.searching #walk {
+  display: none;
+}
+:is(#panel, .sideBody) select.searchPlace {
+  width: auto;
+  margin-inline-start: auto;
+  padding: 3px 7px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.chosenRow {
+  flex-wrap: wrap;
+  gap: 4px 12px;
+}
+.scopePicker {
+  padding: 6px 10px 8px;
+  margin: 4px 0;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.scopePicker .scopeTree {
+  max-height: 38vh;
+  overflow: auto;
+  overscroll-behavior: contain;
+  margin-top: 6px;
+}
+:is(#panel, .sideBody) .scopePicker .scopeTree input {
+  width: 16px;
+  height: 16px;
+  margin: 0 0 0 7px;
+  vertical-align: -3px;
+}
+:is(#panel, .sideBody) .scopePicker label.scopeBook {
+  gap: 0;
+  margin: 0;
+  padding: 4px 8px;
+}
+:is(#panel, .sideBody) .scopePicker label.scopeBook span {
+  min-width: 0;
+}
+.scopePicker .tree summary,
+.scopePicker.scopePicker .scopeTree summary {
+  padding: 5px 7px;
+}
+.goneChoice {
+  color: var(--muted);
+  text-decoration: line-through;
+}
+@media print {
+  #searchPage {
+    display: none;
+  }
 }

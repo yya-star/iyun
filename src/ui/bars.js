@@ -213,6 +213,9 @@ function railEditor(draw) {
   const note = node("div", "", "barRow");
   note.dataset.item = "note";
   note.append(node("span", "הערה על הקטע הנוכחי (בראש הסרגל השמאלי)", "barItem"), shownSwitch("rail-note", "הערה על הקטע הנוכחי", draw));
+  const all = node("div", "", "barRow");
+  all.dataset.item = "settings";
+  all.append(node("span", "כל ההגדרות (בתחתית הסרגל הימני)", "barItem"), shownSwitch("rail-settings", "כל ההגדרות", draw));
   for (const side of ["right", "left"]) {
     box.append(node("strong", side === "right" ? "הסרגל הימני" : "הסרגל השמאלי", "railSide"));
     if (side === "left") box.append(note);
@@ -240,6 +243,7 @@ function railEditor(draw) {
       );
       box.append(row);
     });
+    if (side === "right") box.append(all);
   }
   return box;
 }

@@ -367,6 +367,28 @@ impl App {
                 }
                 return Ok(v);
             }
+            // The books and categories which the reader chose to search in, as
+            // they are numbered in this release of the library.
+            Some("chosen") => {
+                self.refresh_own();
+                let lib = self.lib.as_ref().ok_or("יש לחבר מאגר")?;
+                let mut out = vec![];
+                for item in msg["items"].as_array().ok_or("בקשה לא תקינה")? {
+                    let (cat, id) = (item["cat"] == true, item["id"].as_i64().unwrap_or(0));
+                    let title = item["title"].as_str().unwrap_or("");
+                    let from = if id < 0 { self.own.as_ref() } else { Some(lib) };
+                    let now = from.map_or(Ok(None), |l| l.still(cat, id, title))?;
+                    let mut item = json!({"id":now.unwrap_or(id),"title":title});
+                    if cat {
+                        item["cat"] = json!(true)
+                    }
+                    if now.is_none() {
+                        item["gone"] = json!(true)
+                    }
+                    out.push(item)
+                }
+                return Ok(json!({"items":out}));
+            }
             Some("titles") => {
                 let mut v = self.shelf()?.search_titles(q);
                 if let Some(own) = &self.own {

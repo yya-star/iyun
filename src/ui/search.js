@@ -11,6 +11,7 @@ function openScope() {
   };
 }
 const scopeName = (s) =>
+  s.chosen ? "רק ב־" + s.label :
   (s.books ? "רק בספרי " : "רק במפרשים על ") + visibleText(s.label);
 const searchKey = (s) =>
   JSON.stringify([s.q, s.without || "", s.how, s.gap, !!s.ordered, !!s.prefix, !!s.spelling]);
@@ -21,6 +22,9 @@ const searchName = (s) =>
   (s.how === "line" ? " · באותה שורה" : "");
 function openSearch() {
   let v = current();
+  // One search at a time: what is left of it at another place goes.
+  for (const old of document.querySelectorAll("#searchField"))
+    old.closest("#panel, .sideBody")?.replaceChildren();
   const quiet = settling,
     panel = host("search", "חיפוש בספרייה", true);
   let field = node("input"),
@@ -63,7 +67,15 @@ function openSearch() {
   };
   let without = lastSearch.without || "",
     scope = lastSearch.within || null,
-    author = scope?.books ? scope : null;
+    author = scope?.author != null ? scope : null,
+    mine = chosenScope(),
+    picking = null;
+  if (scope?.chosen) scope = mine;
+  const settled = settleChosen().then(() => {
+    mine = chosenScope();
+    if (scope?.chosen) scope = mine;
+    if (ways.isConnected && !picking) drawWays();
+  });
   function tick(key, label, title, on, change) {
     let l = node("label"),
       box = node("input");
@@ -124,6 +136,8 @@ function openSearch() {
     };
     second.append(bar);
     ways.replaceChildren(first, second);
+    ways.append(chosenRow());
+    if (picking) ways.append(picking);
     for (const place of [scope?.ids ? scope : openScope(), author])
       if (place) ways.append(
         tick(
@@ -140,6 +154,46 @@ function openSearch() {
           },
         ),
       );
+  }
+  // Only in the books and the categories that the reader chooses.
+  function chosenRow() {
+    const row = node("div", "", "row chosenRow"),
+      more = button(
+        mine ? "שינוי הבחירה" : "חיפוש בספרים מסוימים…",
+        () => {
+          picking = picking
+            ? null
+            : scopePicker(
+                () => {
+                  mine = chosenScope();
+                  scope = mine;
+                  ways.querySelector(".chosenRow")?.replaceWith(chosenRow());
+                },
+                () => {
+                  picking = null;
+                  drawWays();
+                  field.focus();
+                  again();
+                },
+              );
+          drawWays();
+          picking?.querySelector("input").focus();
+        },
+        "shelf",
+        "בחירת ספרים או קטגוריות שלמות, שרק בהם ייעשה החיפוש",
+      );
+    more.dataset.key = "choose";
+    more.setAttribute("aria-expanded", String(!!picking));
+    if (mine)
+      row.append(
+        tick("chosen", scopeName(mine), "החיפוש נעשה רק בספרים ובקטגוריות שבחרת. הבחירה נשמרת גם לחיפוש הבא", !!scope?.chosen, (on) => {
+          scope = on ? mine : null;
+          drawWays();
+          again();
+        }),
+      );
+    row.append(more);
+    return row;
   }
   // Searches which were kept, and those of late, while nothing is typed.
   function drawKept() {
@@ -208,7 +262,9 @@ function openSearch() {
     drawKept();
   }
   if (panel === id("panel")) dialog.classList.toggle("withPreview", prefs.preview);
-  modes.append(...buttons);
+  modes.append(...buttons, searchPlaceSelect(() => {
+    if (field.value.trim() && lastSearch.q !== field.value) lastSearch = { q: field.value, without, within: scope };
+  }));
   panel.append(modes, form, ways, kept, list);
   drawWays();
   // The other books of whoever wrote the open source.
@@ -225,8 +281,9 @@ function openSearch() {
   }
   choose();
   if (!quiet) field.focus();
-  const words = (at, top) =>
-    findWords(
+  const words = async (at, top) => {
+    if (scope?.chosen) await settled;
+    return findWords(
       panel,
       list,
       {
@@ -243,6 +300,7 @@ function openSearch() {
       top,
       setFind,
     );
+  };
   form.onsubmit = async (e) => {
     e.preventDefault();
     drawKept();
@@ -289,7 +347,9 @@ async function findWords(panel, list, asked, at = null, top = 0, setFind) {
   const into = (n) => findWords(panel, list, asked, n, 0, setFind);
   list.textContent = !asked.within
     ? "מחפש בכל הספרייה…"
-    : asked.within.books
+    : asked.within.chosen
+      ? "מחפש בספרים שנבחרו…"
+      : asked.within.books
       ? "מחפש בספרי המחבר…"
       : "מחפש במפרשים…";
   hidePreview();
@@ -333,10 +393,13 @@ async function findWords(panel, list, asked, at = null, top = 0, setFind) {
       (r.total ? number(r.total) + " שורות" : "לא נמצאו תוצאות") +
         (asked.within ? scopeName(asked.within).replace("רק", "") : "") +
         (wider ? " · בכתיב מלא וחסר ועם אותיות שימוש" : "") +
+        (r.absent && asked.within?.chosen
+          ? " · " + number(r.absent) + " מהספרים שנבחרו עדיין אינם באינדקס"
+          : "") +
         (r.absent && !asked.within
           ? " · " + number(r.absent) + " ספרים עדיין אינם באינדקס"
           : "") +
-        (r.unread && !asked.within
+        (r.unread && (!asked.within || asked.within.chosen)
           ? " · " + number(r.unread) + " ספרים אישיים שאין אפשרות לקרוא את תוכנם"
           : "") +
         (r.noText && !asked.within

@@ -48,6 +48,34 @@ def check(page):
     page.set_viewport_size({"width": 1280, "height": 800})
     page.evaluate("setOption(OPTIONS.find(o=>o.key==='columns'),false)")
     page.wait_for_function("!document.body.classList.contains('columns')")
+    # The usual view: neither, and each of the two switches by itself.
+    page.wait_for_selector('#glosses .gloss[data-place="400"]')
+    assert page.locator(opening).count() == 0
+    page.evaluate("setOption(OPTIONS.find(o=>o.key==='openingBold'),true)")
+    page.wait_for_selector(opening)
+    assert size(opening, "fontWeight") > size(para, "fontWeight")
+    assert page.evaluate("CSS.highlights.get('commented').size") == 0
+    page.evaluate("setOption(OPTIONS.find(o=>o.key==='openingBold'),false)")
+    page.evaluate("setOption(OPTIONS.find(o=>o.key==='openingMarks'),true)")
+    for _ in range(60):
+        if page.evaluate("CSS.highlights.get('commented').size") >= 2:
+            break
+        page.wait_for_timeout(50)
+    else:
+        raise AssertionError("the opening words are not marked in the source")
+    assert page.locator(opening).count() == 0
+    # A press of the mouse on marked words shows their comment.
+    spot = page.evaluate("(()=>{const r=columnLinks.find(l=>l.place===400).range.getBoundingClientRect();return [r.left+r.width/2,r.top+r.height/2]})()")
+    page.mouse.click(*spot)
+    page.wait_for_selector('#glosses .gloss[data-place="400"].flash')
+    # Once more on the same words: the line stays chosen, and the comment shows.
+    page.wait_for_selector(".gloss.flash", state="detached")
+    line = page.evaluate("current().line")
+    assert line is not None
+    spot = page.evaluate("(()=>{const r=columnLinks.find(l=>l.place===400).range.getBoundingClientRect();return [r.left+r.width/2,r.top+r.height/2]})()")
+    page.mouse.click(*spot)
+    page.wait_for_selector('#glosses .gloss[data-place="400"].flash')
+    assert page.evaluate("current().line") == line
     print("Columns passed")
 
 
