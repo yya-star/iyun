@@ -109,6 +109,58 @@ impl std::error::Error for Outside {}
 
 /// Scanned PDF files, which have only pictures and no text. They are written
 /// down by size and time, so that they are not read again in vain.
+/// The numbers that books of a folder were given. The number of a book comes
+/// from its path, and two paths may come to one number; then one of them moves
+/// aside. Which one is written here, so that a file added or removed another
+/// day does not change the number of a book and part its notes from it.
+fn numbers_file() -> PathBuf {
+    crate::config().with_file_name("own-ids.txt")
+}
+static NUMBERS: std::sync::Mutex<()> = std::sync::Mutex::new(());
+/// The number of each of these paths, by what was written before and then by
+/// the path itself. `taken` says whether a number already belongs to a book.
+fn numbers(paths: &[String], base: impl Fn(&str) -> i64, taken: impl Fn(i64) -> bool) -> Vec<i64> {
+    let _one = NUMBERS.lock();
+    let file = numbers_file();
+    let mut kept: HashMap<String, i64> = std::fs::read_to_string(&file)
+        .unwrap_or_default()
+        .lines()
+        .filter_map(|l| {
+            let (id, path) = l.split_once('\t')?;
+            Some((path.to_string(), id.parse().ok()?))
+        })
+        .collect();
+    let mut used: HashSet<i64> = kept.values().copied().collect();
+    let before = kept.len();
+    let out = paths
+        .iter()
+        .map(|p| {
+            if let Some(id) = kept.get(p) {
+                return *id;
+            }
+            let mut id = base(p);
+            while used.contains(&id) || taken(id) {
+                id += 1
+            }
+            used.insert(id);
+            kept.insert(p.clone(), id);
+            id
+        })
+        .collect();
+    if kept.len() != before {
+        let mut lines: Vec<_> = kept.iter().map(|(p, id)| format!("{id}\t{p}")).collect();
+        lines.sort();
+        // Written whole beside the list and then put in its place.
+        let temp = file.with_extension(format!("{}.tmp", std::process::id()));
+        if std::fs::create_dir_all(file.parent().unwrap_or(Path::new("."))).is_ok()
+            && std::fs::write(&temp, lines.join("\n")).is_ok()
+            && std::fs::rename(&temp, &file).is_err()
+        {
+            let _ = std::fs::remove_file(temp);
+        }
+    }
+    out
+}
 fn scanned_list() -> PathBuf {
     crate::config().with_file_name("scanned.txt")
 }
@@ -389,10 +441,15 @@ impl Shelf<'_> {
             .map(|s| same(&s.path))
             .collect::<HashSet<_>>();
         let mut cats = HashMap::<Vec<String>, i64>::new();
-        for (n, (up, path)) in list.into_iter().enumerate() {
-            if known.contains(&same(&path)) {
-                continue;
-            }
+        let list: Vec<_> = list.into_iter().filter(|(_, path)| !known.contains(&same(path))).collect();
+        let paths: Vec<String> = list.iter().map(|(_, path)| same(path)).collect();
+        // By the path, so that a note finds its book again another day.
+        let ids = numbers(
+            &paths,
+            |p| FOLDER + (hash(p) % (1 << 26)) as i64,
+            |id| self.list.contains_key(&-id),
+        );
+        for (n, ((up, path), id)) in list.into_iter().zip(ids).enumerate() {
             let mut cat = root;
             for i in 1..=up.len() {
                 cat = match cats.get(&up[..i]) {
@@ -404,11 +461,6 @@ impl Shelf<'_> {
                         next - 1
                     }
                 }
-            }
-            // By the path, so that a note finds its book again another day.
-            let mut id = FOLDER + (hash(same(&path)) % (1 << 26)) as i64;
-            while self.list.contains_key(&-id) {
-                id += 1
             }
             let title = path
                 .file_stem()
@@ -914,6 +966,40 @@ mod tests {
         assert_eq!(off["total"], 0, "{off}");
         CHOSEN.with(|c| *c.borrow_mut() = None);
         drop((app, again));
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+    /// Two files whose paths come to one number: a file that is added later
+    /// does not push the book that was there to another number.
+    #[test]
+    fn a_book_keeps_its_number_when_another_file_comes_to_the_same() {
+        let dir = library("number");
+        let mine = dir.join("mine");
+        let same = |p: &Path| p.to_string_lossy().replace('/', "\\").to_lowercase();
+        let base = |name: &str| hash(same(&mine.join(name))) % (1 << 26);
+        // Two names of one number. The first of them in the order of the folder comes later.
+        let mut seen = HashMap::new();
+        let (early, late) = (0..)
+            .find_map(|n| {
+                let name = format!("{n:07}.txt");
+                seen.insert(base(&name), name.clone()).map(|other| (other, name))
+            })
+            .unwrap();
+        assert!(early < late && base(&early) == base(&late));
+        CHOSEN.with(|c| *c.borrow_mut() = Some(mine.clone()));
+        let number = |name: &str| {
+            let mut app = App::default();
+            app.load(dir.join("seforim.db"), false).unwrap();
+            app.request(json!({"q":name.trim_end_matches(".txt")})).unwrap()["bid"].as_i64().unwrap()
+        };
+        std::fs::write(mine.join(&late), "ראשון בזמן").unwrap();
+        let before = number(&late);
+        std::fs::write(mine.join(&early), "בא אחריו").unwrap();
+        assert_eq!(number(&late), before, "the book that was there keeps its number");
+        assert_ne!(number(&early), before, "and the new one has another");
+        std::fs::remove_file(mine.join(&late)).unwrap();
+        std::fs::write(mine.join(&late), "חזר").unwrap();
+        assert_eq!(number(&late), before, "also after it was away");
+        CHOSEN.with(|c| *c.borrow_mut() = None);
         std::fs::remove_dir_all(dir).unwrap();
     }
     #[test]
