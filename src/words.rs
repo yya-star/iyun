@@ -20,8 +20,8 @@ use tantivy::{
     collector::{Collector, SegmentCollector},
     columnar::Column,
     directory::{error::*, *},
-    query::{BooleanQuery, Query, RegexPhraseQuery, RegexQuery},
     postings::Postings,
+    query::{BooleanQuery, Query, RegexPhraseQuery, RegexQuery},
     schema::{Field, IndexRecordOption},
     DocId, DocSet, HasLen, ReloadPolicy, Score, Searcher, SegmentOrdinal, SegmentReader,
     TERMINATED,
@@ -654,8 +654,9 @@ impl Open {
                 .iter()
                 .map(|p| {
                     // A word too long for the index to take in is too broad.
-                    let q = RegexQuery::from_pattern(p, self.text)
-                        .map_err(|_| "החיפוש רחב מדי. אפשר לקצר את המילה או לכבות את הכתיב החסר והמלא")?;
+                    let q = RegexQuery::from_pattern(p, self.text).map_err(|_| {
+                        "החיפוש רחב מדי. אפשר לקצר את המילה או לכבות את הכתיב החסר והמלא"
+                    })?;
                     Ok(Box::new(q) as Box<dyn Query>)
                 })
                 .collect::<Result<Vec<_>>>()?;
@@ -756,12 +757,7 @@ fn chain(
     None
 }
 /// The place of the words in a line: which of its words match.
-fn placed(
-    line: &[impl AsRef<str>],
-    asked: &[Asked],
-    loose: Loose,
-    how: How,
-) -> Option<Vec<usize>> {
+fn placed(line: &[impl AsRef<str>], asked: &[Asked], loose: Loose, how: How) -> Option<Vec<usize>> {
     if let (How::Near { gap, ordered }, true) = (how, asked.len() > 1) {
         let places = line.iter().enumerate().map(|(i, w)| {
             let fits = asked.iter().enumerate().map(|(k, a)| {
@@ -774,7 +770,12 @@ fn placed(
     }
     if how == How::Phrase {
         return (0..(line.len() + 1).checked_sub(asked.len())?)
-            .find(|&i| asked.iter().zip(&line[i..]).all(|(a, w)| a.fits(w.as_ref(), loose)))
+            .find(|&i| {
+                asked
+                    .iter()
+                    .zip(&line[i..])
+                    .all(|(a, w)| a.fits(w.as_ref(), loose))
+            })
             .map(|i| (i..i + asked.len()).collect());
     }
     // The closest group of words which contains all that was asked for.
@@ -950,7 +951,9 @@ impl Words {
         let (asked, mut bar) = Asked::parted(q);
         let without = msg["without"].as_str().unwrap_or("");
         if Asked::joined(q, without) {
-            return Err("אפשר להוציא מהחיפוש מילים בודדות, ולא צירוף במקף. יש לכתוב רק אחת מהמילים".into());
+            return Err(
+                "אפשר להוציא מהחיפוש מילים בודדות, ולא צירוף במקף. יש לכתוב רק אחת מהמילים".into(),
+            );
         }
         bar.extend(Asked::all(without));
         if asked.is_empty() && !bar.is_empty() {
@@ -998,7 +1001,10 @@ impl Words {
             (None, None) => None,
             (books, cats) => {
                 let ids = |l: Option<&Vec<Value>>| {
-                    l.into_iter().flatten().filter_map(Value::as_i64).collect::<Vec<_>>()
+                    l.into_iter()
+                        .flatten()
+                        .filter_map(Value::as_i64)
+                        .collect::<Vec<_>>()
                 };
                 let mut all = ids(books).into_iter().collect::<HashSet<_>>();
                 for cat in ids(cats) {
@@ -1052,7 +1058,9 @@ impl Words {
         };
         let own = own.filter(|_| only.as_ref().is_none_or(|l| l.iter().any(|b| *b < 0)));
         // Files may change at any time, so that these are always looked at.
-        let marks = own.filter(|_| scope.is_none()).map_or(0, |own| own.own_marks());
+        let marks = own
+            .filter(|_| scope.is_none())
+            .map_or(0, |own| own.own_marks());
         let without = msg["without"].as_str().unwrap_or("");
         let key = format!("{q}|{without}|{loose:?}|{how:?}|{within}|{marks}");
         let all = match &o.last {
@@ -1309,7 +1317,12 @@ mod tests {
             .map(fold)
             .collect::<Vec<_>>();
         let find = |q: &str, gap, ordered| {
-            placed(&line, &Asked::all(q), Loose::default(), How::Near { gap, ordered })
+            placed(
+                &line,
+                &Asked::all(q),
+                Loose::default(),
+                How::Near { gap, ordered },
+            )
         };
         assert_eq!(find("אמר רבא", 0, true), Some(vec![0, 1]));
         assert_eq!(find("רבא אמר", 0, true), None);

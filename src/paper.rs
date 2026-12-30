@@ -8,7 +8,11 @@ use webview2_com::{
 use windows_core::{Interface, HSTRING};
 use wry::WebViewExtWindows;
 
-pub fn write(web: &wry::WebView, path: String, done: impl Fn(Result<(), String>) + Clone + 'static) {
+pub fn write(
+    web: &wry::WebView,
+    path: String,
+    done: impl Fn(Result<(), String>) + Clone + 'static,
+) {
     let after = done.clone();
     let handler = PrintToPdfCompletedHandler::create(Box::new(move |r, ok| {
         after(match r {

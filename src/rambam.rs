@@ -49,7 +49,9 @@ fn bones(s: &str) -> String {
     fold(s)
         .split(' ')
         .map(|w| {
-            let w = w.strip_suffix("ינ").map_or(w.to_string(), |w| format!("{w}ימ"));
+            let w = w
+                .strip_suffix("ינ")
+                .map_or(w.to_string(), |w| format!("{w}ימ"));
             w.char_indices()
                 .filter(|(i, c)| *i == 0 || !matches!(c, 'ו' | 'י'))
                 .map(|(_, c)| c)
@@ -108,7 +110,13 @@ fn taken(books: &[Book], lead: &str, same: fn(&str) -> String) -> bool {
         })
         || MISHNAH
             .split('|')
-            .flat_map(|p| if p.contains("שני") || p.contains("יום") { vec![p] } else { p.split(' ').collect() })
+            .flat_map(|p| {
+                if p.contains("שני") || p.contains("יום") {
+                    vec![p]
+                } else {
+                    p.split(' ').collect()
+                }
+            })
             .any(|a| same(a) == lead)
 }
 pub fn parse(books: &[Book], q: &str) -> Vec<Hit> {

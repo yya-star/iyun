@@ -148,7 +148,8 @@ impl Library {
             bases: Default::default(),
             tocs: Default::default(),
             tur_titles: titles
-                .iter().filter(|&(_, title)| {
+                .iter()
+                .filter(|&(_, title)| {
                     let t = norm(title);
                     [
                         "בית ",
@@ -166,7 +167,8 @@ impl Library {
                     .iter()
                     .any(|p| t.starts_with(p))
                         || matches!(t.as_str(), "בח" | "בי" | "הבח" | "דמ")
-                }).cloned()
+                })
+                .cloned()
                 .collect(),
             tur_cache: Default::default(),
             combined_tur,
@@ -1161,7 +1163,12 @@ impl Library {
                 for e in g["entries"].as_array().into_iter().flatten() {
                     if let Some(i) = e["id"].as_i64().filter(|n| base_ids.contains(n)) {
                         linked.insert(i);
-                        for key in e["src"].as_array().into_iter().flatten().filter_map(Value::as_i64) {
+                        for key in e["src"]
+                            .as_array()
+                            .into_iter()
+                            .flatten()
+                            .filter_map(Value::as_i64)
+                        {
                             per_item.entry(key).or_default().push(i);
                         }
                     }
@@ -1346,11 +1353,16 @@ impl Library {
             .filter_map(Value::as_i64)
             .collect::<std::collections::BTreeSet<_>>();
         let mut items = self.texts(bid, &keys)?;
-        let links: HashMap<_, _> = entries.iter()
-            .filter_map(|entry| Some((entry["id"].as_i64()?, &entry["src"]))).collect();
+        let links: HashMap<_, _> = entries
+            .iter()
+            .filter_map(|entry| Some((entry["id"].as_i64()?, &entry["src"])))
+            .collect();
         for item in items["items"].as_array_mut().into_iter().flatten() {
-            item["src"] = item["id"].as_i64()
-                .and_then(|key| links.get(&key).copied()).cloned().unwrap_or_else(|| json!([]));
+            item["src"] = item["id"]
+                .as_i64()
+                .and_then(|key| links.get(&key).copied())
+                .cloned()
+                .unwrap_or_else(|| json!([]));
         }
         if items["items"].as_array().unwrap().is_empty() {
             return Err("אין תוכן לפירוש המבוקש".into());

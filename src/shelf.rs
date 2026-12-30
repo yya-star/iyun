@@ -834,7 +834,9 @@ impl Library {
             "with recursive under(id) as (select ?1 union select c.id from category c join under u on c.parentId=u.id)
              select b.id from book b join under u on b.categoryId=u.id",
         )?;
-        let ids = st.query_map([cat], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
+        let ids = st
+            .query_map([cat], |r| r.get(0))?
+            .collect::<rusqlite::Result<_>>()?;
         Ok(ids)
     }
     /// Where a chosen book or category stands now. A new release of the
@@ -842,8 +844,12 @@ impl Library {
     /// is not there, or when a few have this title and none has the number.
     pub(crate) fn still(&self, cat: bool, id: i64, title: &str) -> Result<Option<i64>> {
         let table = if cat { "category" } else { "book" };
-        let mut st = self.c.prepare(&format!("select id from {table} where title=?"))?;
-        let ids = st.query_map([title], |r| r.get(0))?.collect::<rusqlite::Result<Vec<i64>>>()?;
+        let mut st = self
+            .c
+            .prepare(&format!("select id from {table} where title=?"))?;
+        let ids = st
+            .query_map([title], |r| r.get(0))?
+            .collect::<rusqlite::Result<Vec<i64>>>()?;
         Ok(match ids[..] {
             _ if ids.contains(&id) => Some(id),
             [one] => Some(one),
@@ -876,13 +882,17 @@ impl Library {
     }
     /// The book, the headings above a line, and its own number when the
     /// library numbers the lines as seifim, verses or halachot.
-    pub fn place(&self, lid: i64, unit: impl Fn(i64, &str) -> Option<&'static str>) -> Result<Value> {
+    pub fn place(
+        &self,
+        lid: i64,
+        unit: impl Fn(i64, &str) -> Option<&'static str>,
+    ) -> Result<Value> {
         self.fill_line(lid)?;
-        let (bid, line): (i64, i64) = self.c.query_row(
-            "select bookId,lineIndex from line where id=?",
-            [lid],
-            |r| Ok((r.get(0)?, r.get(1)?)),
-        )?;
+        let (bid, line): (i64, i64) =
+            self.c
+                .query_row("select bookId,lineIndex from line where id=?", [lid], |r| {
+                    Ok((r.get(0)?, r.get(1)?))
+                })?;
         self.permitted(bid)?;
         let title = self.title(bid).ok_or("הספר אינו במאגר")?;
         let heads = self

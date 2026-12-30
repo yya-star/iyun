@@ -103,7 +103,12 @@ impl std::fmt::Display for Outside {
 }
 /// A PDF file that could not be read still opens in another program.
 fn unread(bid: i64, pages: Result<Vec<String>>) -> Result<Vec<String>> {
-    pages.map_err(|e| Box::new(Outside { bid, why: Some(e.to_string()) }) as _)
+    pages.map_err(|e| {
+        Box::new(Outside {
+            bid,
+            why: Some(e.to_string()),
+        }) as _
+    })
 }
 impl std::error::Error for Outside {}
 
@@ -177,7 +182,11 @@ fn remember_scanned(path: &Path, now: (u64, i64)) {
     // Only files that are still there, so that the list does not grow forever.
     list = list
         .lines()
-        .filter(|l| l.splitn(3, '\t').nth(2).is_some_and(|p| Path::new(p).is_file()))
+        .filter(|l| {
+            l.splitn(3, '\t')
+                .nth(2)
+                .is_some_and(|p| Path::new(p).is_file())
+        })
         .filter(|l| !l.ends_with(&format!("\t{}", path.display())))
         .map(|l| format!("{l}\n"))
         .collect();
@@ -349,7 +358,14 @@ impl Shelf<'_> {
         }
         name
     }
-    fn book(&mut self, id: i64, cat: Option<i64>, title: &str, order: f64, s: Source) -> Result<()> {
+    fn book(
+        &mut self,
+        id: i64,
+        cat: Option<i64>,
+        title: &str,
+        order: f64,
+        s: Source,
+    ) -> Result<()> {
         let name = self.unique(title);
         self.c.execute(
             "insert into book values(?,?,?,?)",
@@ -363,7 +379,9 @@ impl Shelf<'_> {
     fn otzaria(&mut self, path: &Path) -> Result<()> {
         let u = peek(path)?;
         // Whole numbers in some of its versions, and fractions in others.
-        let order = |r: &rusqlite::Row| Ok::<_, rusqlite::Error>(r.get::<_, Option<f64>>(3)?.unwrap_or(0.0));
+        let order = |r: &rusqlite::Row| {
+            Ok::<_, rusqlite::Error>(r.get::<_, Option<f64>>(3)?.unwrap_or(0.0))
+        };
         {
             let mut st = u.prepare("select id,parentId,title,orderIndex from category")?;
             let mut rows = st.query([])?;
@@ -441,7 +459,10 @@ impl Shelf<'_> {
             .map(|s| same(&s.path))
             .collect::<HashSet<_>>();
         let mut cats = HashMap::<Vec<String>, i64>::new();
-        let list: Vec<_> = list.into_iter().filter(|(_, path)| !known.contains(&same(path))).collect();
+        let list: Vec<_> = list
+            .into_iter()
+            .filter(|(_, path)| !known.contains(&same(path)))
+            .collect();
         let paths: Vec<String> = list.iter().map(|(_, path)| same(path)).collect();
         // By the path, so that a note finds its book again another day.
         let ids = numbers(
@@ -576,7 +597,9 @@ impl Library {
     }
     /// The books that are PDF files without text, as far as is known now.
     pub fn scanned_books(&self) -> HashSet<i64> {
-        let Some(files) = &self.files else { return HashSet::new() };
+        let Some(files) = &self.files else {
+            return HashSet::new();
+        };
         let known = std::fs::read_to_string(scanned_list()).unwrap_or_default();
         if known.is_empty() {
             return HashSet::new();
@@ -585,7 +608,9 @@ impl Library {
         let list = files.list.borrow();
         list.iter()
             .filter(|(_, s)| s.kind == Kind::Pdf)
-            .filter(|(_, s)| mark(&s.path).is_some_and(|now| known.contains(scanned_line(&s.path, now).as_str())))
+            .filter(|(_, s)| {
+                mark(&s.path).is_some_and(|now| known.contains(scanned_line(&s.path, now).as_str()))
+            })
             .map(|(bid, _)| *bid)
             .collect()
     }
@@ -610,7 +635,9 @@ impl Library {
         let now = mark(s.watched()).ok_or("הקובץ אינו במקומו")?;
         let rows = match s.rows(bid, &files.caches, now) {
             // A file that could not be read counts as unread in the search.
-            Err(e) if e.downcast_ref::<Outside>().is_some_and(|o| o.why.is_none()) => return Ok(vec![]),
+            Err(e) if e.downcast_ref::<Outside>().is_some_and(|o| o.why.is_none()) => {
+                return Ok(vec![])
+            }
             r => r?.0,
         };
         let mut out = vec![];
@@ -800,7 +827,14 @@ mod tests {
         let r = ask(json!({"op":"browse","cat":-2})).unwrap();
         assert_eq!(
             r["books"],
-            json!([[-1, "חידושי"], [-2, "שמור"], [-3, "בראשית (אישי)"], [-4, "ישן"], [-5, "סרוק"], [-6, "אבד"]])
+            json!([
+                [-1, "חידושי"],
+                [-2, "שמור"],
+                [-3, "בראשית (אישי)"],
+                [-4, "ישן"],
+                [-5, "סרוק"],
+                [-6, "אבד"]
+            ])
         );
         // The headings, and a place opened from them.
         let r = ask(json!({"op":"headings","bid":-1})).unwrap();
@@ -814,7 +848,10 @@ mod tests {
         assert_eq!(w["label"], "חידושי, סימן א");
         // By name, by an abbreviation, and by a heading.
         for q in ["חידושי", "חידו", "חידושי סימן ב", "שמור", "ישן"] {
-            assert!(ask(json!({"q":q})).unwrap()["bid"].as_i64() < Some(0), "{q}");
+            assert!(
+                ask(json!({"q":q})).unwrap()["bid"].as_i64() < Some(0),
+                "{q}"
+            );
         }
         let r = ask(json!({"q":"חידושי סימן ב"})).unwrap();
         assert!(r["lines"].to_string().contains("סוף"), "{r}");
@@ -850,7 +887,10 @@ mod tests {
         std::fs::write(dir.join("mine").join("x.exe"), "no").unwrap();
         let mut app = App::default();
         app.load(dir.join("seforim.db"), false).unwrap();
-        assert_eq!(app.request(json!({"op":"browse"})).unwrap()["cats"][1], json!(null));
+        assert_eq!(
+            app.request(json!({"op":"browse"})).unwrap()["cats"][1],
+            json!(null)
+        );
         CHOSEN.with(|c| *c.borrow_mut() = Some(dir.join("mine")));
         let r = app.request(json!({"op":"browse"})).unwrap();
         let root = r["cats"][1].clone();
@@ -878,36 +918,59 @@ mod tests {
         // No index of Otzaria: the words are still found in the user's own
         // books, and the answer says that the library was not searched.
         let dir = library("noindex");
-        std::fs::write(dir.join("mine").join("שיעורים.txt"), "# פתיחה\nדין הנאה מאיסורין\nשורה אחרת").unwrap();
+        std::fs::write(
+            dir.join("mine").join("שיעורים.txt"),
+            "# פתיחה\nדין הנאה מאיסורין\nשורה אחרת",
+        )
+        .unwrap();
         CHOSEN.with(|c| *c.borrow_mut() = Some(dir.join("mine")));
         let mut app = App::default();
         app.load(dir.join("seforim.db"), false).unwrap();
         let r = app.request(json!({"op":"words","q":"הנאה"})).unwrap();
         assert_eq!(r["total"], 1, "{r}");
         assert_eq!(r["ownOnly"], true);
-        assert!(r["items"][0]["ref"].as_str().unwrap().contains("שיעורים"), "{r}");
+        assert!(
+            r["items"][0]["ref"].as_str().unwrap().contains("שיעורים"),
+            "{r}"
+        );
         // Only in chosen books, or in a whole category; also of the user's own.
         std::fs::write(dir.join("mine").join("אחר.txt"), "# פתיחה\nעוד בדין הנאה").unwrap();
         let mut two = App::default();
         two.load(dir.join("seforim.db"), false).unwrap();
-        let mut total = |within| two.request(json!({"op":"words","q":"הנאה","within":within})).unwrap()["total"].clone();
+        let mut total = |within| {
+            two.request(json!({"op":"words","q":"הנאה","within":within}))
+                .unwrap()["total"]
+                .clone()
+        };
         assert_eq!(total(json!(null)), 2);
         let bid = r["items"][0]["bid"].clone();
         assert_eq!(total(json!({"books":[bid]})), 1);
         let mut third = App::default();
         third.load(dir.join("seforim.db"), false).unwrap();
         let cats = third.request(json!({"op":"browse"})).unwrap()["cats"].clone();
-        let own = cats.as_array().unwrap().iter().find(|c| c[1] == ROOT).unwrap()[0].clone();
+        let own = cats
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|c| c[1] == ROOT)
+            .unwrap()[0]
+            .clone();
         assert!(own.as_i64().unwrap() < 0);
         assert_eq!(total(json!({"cats":[own],"books":[]})), 2);
         // They are found again by name when the numbers are others.
         let title = third.request(json!({"op":"about","bid":bid})).unwrap()["title"].clone();
         let v = third.request(json!({"op":"chosen","items":[{"id":-5,"title":title},{"id":own,"title":ROOT,"cat":true},{"id":7777,"title":"אין כזה"}]})).unwrap();
         assert_eq!(v["items"][0]["id"], bid, "{v}");
-        assert_eq!(v["items"][1], json!({"id":own,"title":ROOT,"cat":true}), "{v}");
+        assert_eq!(
+            v["items"][1],
+            json!({"id":own,"title":ROOT,"cat":true}),
+            "{v}"
+        );
         assert_eq!(v["items"][2]["gone"], true, "{v}");
         drop((two, third));
-        let none = app.request(json!({"op":"words","q":"מילה שאיננה"})).unwrap();
+        let none = app
+            .request(json!({"op":"words","q":"מילה שאיננה"}))
+            .unwrap();
         assert_eq!(none["total"], 0);
         // Switched off in the settings: as before, the index is asked for.
         let off = app.request(json!({"op":"words","q":"הנאה","ownWithoutIndex":false}));
@@ -938,7 +1001,10 @@ mod tests {
         assert_eq!(r["items"][0]["ref"], "mixed, עמוד 1", "{r}");
         assert_eq!(r["noText"], 1, "{r}");
         let text = app.request(json!({"q":"mixed"})).unwrap();
-        assert!(text["lines"].to_string().contains("פרק 12 בדף abc סוף"), "{text}");
+        assert!(
+            text["lines"].to_string().contains("פרק 12 בדף abc סוף"),
+            "{text}"
+        );
         let opened = app.request(json!({"q":"scanned"}));
         assert!(opened.unwrap_err().is::<Outside>());
         // The whole tree of the own books, branch by branch.
@@ -955,7 +1021,10 @@ mod tests {
                 notes.push((b[1].as_str().unwrap().to_string(), b.get(2).cloned()))
             }
         }
-        assert!(notes.contains(&("scanned".into(), Some(json!("ללא טקסט")))), "{notes:?}");
+        assert!(
+            notes.contains(&("scanned".into(), Some(json!("ללא טקסט")))),
+            "{notes:?}"
+        );
         assert!(notes.contains(&("mixed".into(), None)), "{notes:?}");
         // With the setting off, PDF files are not read, as before.
         crate::PDF_TEXT.store(false, std::sync::atomic::Ordering::Relaxed);
@@ -981,7 +1050,8 @@ mod tests {
         let (early, late) = (0..)
             .find_map(|n| {
                 let name = format!("{n:07}.txt");
-                seen.insert(base(&name), name.clone()).map(|other| (other, name))
+                seen.insert(base(&name), name.clone())
+                    .map(|other| (other, name))
             })
             .unwrap();
         assert!(early < late && base(&early) == base(&late));
@@ -989,12 +1059,19 @@ mod tests {
         let number = |name: &str| {
             let mut app = App::default();
             app.load(dir.join("seforim.db"), false).unwrap();
-            app.request(json!({"q":name.trim_end_matches(".txt")})).unwrap()["bid"].as_i64().unwrap()
+            app.request(json!({"q":name.trim_end_matches(".txt")}))
+                .unwrap()["bid"]
+                .as_i64()
+                .unwrap()
         };
         std::fs::write(mine.join(&late), "ראשון בזמן").unwrap();
         let before = number(&late);
         std::fs::write(mine.join(&early), "בא אחריו").unwrap();
-        assert_eq!(number(&late), before, "the book that was there keeps its number");
+        assert_eq!(
+            number(&late),
+            before,
+            "the book that was there keeps its number"
+        );
         assert_ne!(number(&early), before, "and the new one has another");
         std::fs::remove_file(mine.join(&late)).unwrap();
         std::fs::write(mine.join(&late), "חזר").unwrap();
@@ -1011,13 +1088,20 @@ mod tests {
         let script = dir.join("mine").join("run.bat");
         std::fs::write(&script, b"echo").unwrap();
         let c = Connection::open(dir.join("databases").join("user_books.db")).unwrap();
-        c.execute("update book set filePath=? where id=2", [script.to_string_lossy()]).unwrap();
+        c.execute(
+            "update book set filePath=? where id=2",
+            [script.to_string_lossy()],
+        )
+        .unwrap();
         drop(c);
         let mut app = App::default();
         app.load(dir.join("seforim.db"), false).unwrap();
         let own = app.own.as_ref().unwrap();
         assert_eq!(own.own_file(-2), None, "a script is not opened");
-        assert!(own.own_file(-5).is_some_and(|p| p.ends_with("scan.pdf")), "a PDF file is");
+        assert!(
+            own.own_file(-5).is_some_and(|p| p.ends_with("scan.pdf")),
+            "a PDF file is"
+        );
         drop(app);
         std::fs::remove_dir_all(dir).unwrap();
     }
@@ -1028,7 +1112,11 @@ mod tests {
         let dir = library("pdfbad");
         let data = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/data/pdf");
         let mine = dir.join("mine");
-        std::fs::write(mine.join("damaged.pdf"), b"%PDF-1.4\n1 0 obj << /Type /Catalog").unwrap();
+        std::fs::write(
+            mine.join("damaged.pdf"),
+            b"%PDF-1.4\n1 0 obj << /Type /Catalog",
+        )
+        .unwrap();
         std::fs::copy(data.join("locked.pdf"), mine.join("locked.pdf")).unwrap();
         let big = std::fs::File::create(mine.join("big.pdf")).unwrap();
         big.set_len(65 * 1024 * 1024).unwrap();
@@ -1040,7 +1128,10 @@ mod tests {
             let e = app.request(json!({"q":name})).unwrap_err();
             let out = e.downcast_ref::<Outside>();
             assert!(out.is_some_and(|o| o.why.is_some()), "{name}: {e}");
-            assert!(e.to_string().starts_with("עיון לא הצליחה לקרוא"), "{name}: {e}");
+            assert!(
+                e.to_string().starts_with("עיון לא הצליחה לקרוא"),
+                "{name}: {e}"
+            );
             assert!(crate::failure(e)["outside"].is_i64(), "{name}");
         }
         // A file that took too long is offered the same way.

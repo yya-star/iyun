@@ -39,7 +39,9 @@ fn page() {
     let logic = format!("const VERSION = \"{version}\";\n{logic}");
     let html = read("ui.html");
     assert!(html.matches("/*STYLE*/").count() == 1 && html.matches("/*LOGIC*/").count() == 1);
-    let html = html.replace("/*STYLE*/", &style).replace("/*LOGIC*/", &logic);
+    let html = html
+        .replace("/*STYLE*/", &style)
+        .replace("/*LOGIC*/", &logic);
     // The window is given the page as one text, and WebView2 takes no more
     // than 2MB so. Long before that the page must be given in another way.
     assert!(

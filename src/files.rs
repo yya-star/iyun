@@ -94,7 +94,9 @@ pub fn pages(pages: &[String]) -> Vec<Row> {
 fn unicode(b: &[u8]) -> Result<String> {
     let wide = |b: &[u8], little: bool| {
         let units = b
-            .as_chunks::<2>().0.iter()
+            .as_chunks::<2>()
+            .0
+            .iter()
             .map(|c| {
                 if little {
                     u16::from_le_bytes([c[0], c[1]])
@@ -182,8 +184,10 @@ fn markdown(s: &str) -> Vec<Row> {
 }
 
 static TAG: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r#"(?s)<!--.*?-->|<\?.*?\?>|<!\[CDATA\[.*?\]\]>|<[!/A-Za-z](?:[^>"']|"[^"]*"|'[^']*')*>"#)
-        .unwrap()
+    Regex::new(
+        r#"(?s)<!--.*?-->|<\?.*?\?>|<!\[CDATA\[.*?\]\]>|<[!/A-Za-z](?:[^>"']|"[^"]*"|'[^']*')*>"#,
+    )
+    .unwrap()
 });
 /// One tag or the text before it. The name is in small letters, and begins
 /// with a slash when the tag closes.
@@ -350,7 +354,11 @@ impl<'a> Zip<'a> {
         if full as u64 > BIG {
             return None;
         }
-        let two = |i: usize| Some(u16::from_le_bytes(self.data.get(i..i + 2)?.try_into().ok()?));
+        let two = |i: usize| {
+            Some(u16::from_le_bytes(
+                self.data.get(i..i + 2)?.try_into().ok()?,
+            ))
+        };
         let from = at + 30 + two(at + 26)? as usize + two(at + 28)? as usize;
         let raw = self.data.get(from..from.checked_add(packed)?)?;
         let bytes = match method {
@@ -496,7 +504,11 @@ fn word(z: &Zip) -> Result<Vec<Row>> {
             }
             "w:nobreakhyphen" => d.text.push('-'),
             "w:footnotereference" | "w:endnotereference" => {
-                let list = if name == "w:footnotereference" { &foot } else { &end };
+                let list = if name == "w:footnotereference" {
+                    &foot
+                } else {
+                    &end
+                };
                 let note = attribute(p.raw, "w:id").and_then(|id| list.get(&id));
                 if let Some(t) = note {
                     d.notes.push((d.text.encode_utf16().count(), escape(t)))
@@ -698,11 +710,7 @@ pub mod tests {
         let rows = parse("docx", &z).unwrap();
         assert_eq!(
             plain(&rows),
-            [
-                ("סימן א", Some(2)),
-                ("אמר רבא<br>ד&lt;ה", None),
-                ("", None)
-            ]
+            [("סימן א", Some(2)), ("אמר רבא<br>ד&lt;ה", None), ("", None)]
         );
         assert_eq!(rows[1].notes, [(7, "הערה כאן".to_string())]);
         assert!(parse("docx", b"nothing").is_err());
@@ -725,8 +733,14 @@ pub mod tests {
             want
         );
         let z = zip(&[
-            ("META-INF/container.xml", r#"<container><rootfiles><rootfile full-path="O/c.opf"/></rootfiles></container>"#),
-            ("O/c.opf", r#"<package><manifest><item id="b" href="p%202.xhtml"/><item id="a" href="p1.xhtml"/></manifest><spine><itemref idref="a"/><itemref idref="b"/></spine></package>"#),
+            (
+                "META-INF/container.xml",
+                r#"<container><rootfiles><rootfile full-path="O/c.opf"/></rootfiles></container>"#,
+            ),
+            (
+                "O/c.opf",
+                r#"<package><manifest><item id="b" href="p%202.xhtml"/><item id="a" href="p1.xhtml"/></manifest><spine><itemref idref="a"/><itemref idref="b"/></spine></package>"#,
+            ),
             ("O/p1.xhtml", "<body><p>ראשון</p></body>"),
             ("O/p 2.xhtml", "<body><p>שני</p></body>"),
         ]);
@@ -744,14 +758,28 @@ pub mod tests {
     fn small_files_that_unpack_without_end() {
         let again = r#"<itemref idref="a"/>"#.repeat(50);
         let z = zip(&[
-            ("META-INF/container.xml", r#"<container><rootfiles><rootfile full-path="c.opf"/></rootfiles></container>"#),
-            ("c.opf", &format!(r#"<package><manifest><item id="a" href="p.xhtml"/></manifest><spine>{again}</spine></package>"#)),
+            (
+                "META-INF/container.xml",
+                r#"<container><rootfiles><rootfile full-path="c.opf"/></rootfiles></container>"#,
+            ),
+            (
+                "c.opf",
+                &format!(
+                    r#"<package><manifest><item id="a" href="p.xhtml"/></manifest><spine>{again}</spine></package>"#
+                ),
+            ),
             ("p.xhtml", "<body><p>פעם אחת</p></body>"),
         ]);
-        assert_eq!(plain(&parse("epub", &z).unwrap()), [("פעם אחת", None)], "a part named many times is read once");
+        assert_eq!(
+            plain(&parse("epub", &z).unwrap()),
+            [("פעם אחת", None)],
+            "a part named many times is read once"
+        );
         let empty = "<w:p/>".repeat(MOST_ROWS + 10);
         let doc = format!("<w:document><w:body><w:p><w:r><w:t>טקסט</w:t></w:r></w:p>{empty}</w:body></w:document>");
-        let e = parse("docx", &zip(&[("word/document.xml", &doc)])).unwrap_err().to_string();
+        let e = parse("docx", &zip(&[("word/document.xml", &doc)]))
+            .unwrap_err()
+            .to_string();
         assert_eq!(e, "בקובץ יש יותר מדי שורות");
     }
 }

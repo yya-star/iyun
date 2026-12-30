@@ -40,16 +40,18 @@ impl SearchWorker {
                         && token.is_none_or(|t| generation.load(Ordering::Acquire) == t)
                 };
                 let mut result = if active() {
-                    crate::guarded(|| (|| {
-                        if path.as_os_str().is_empty() {
-                            return Err("יש לחבר מאגר".into());
-                        }
-                        if app.lib.is_none() || path != app.path {
-                            app.load(path, false)?;
-                        }
-                        app.request(msg)
-                    })()
-                    .unwrap_or_else(failure))
+                    crate::guarded(|| {
+                        (|| {
+                            if path.as_os_str().is_empty() {
+                                return Err("יש לחבר מאגר".into());
+                            }
+                            if app.lib.is_none() || path != app.path {
+                                app.load(path, false)?;
+                            }
+                            app.request(msg)
+                        })()
+                        .unwrap_or_else(failure)
+                    })
                 } else {
                     Value::Null
                 };
@@ -60,7 +62,11 @@ impl SearchWorker {
                 reply(result)
             }
         });
-        Self { sender, latest, library }
+        Self {
+            sender,
+            latest,
+            library,
+        }
     }
     pub fn submit(&self, path: PathBuf, msg: Value) -> bool {
         let token = msg["from"]

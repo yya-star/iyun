@@ -30,7 +30,15 @@ fn numbers() {
         assert_eq!(num(&heb(n)), Some(n))
     }
     // The customary order of numbers whose plain order spells a word of ill omen.
-    for (s, n) in [("ער", 270), ("ערב", 272), ("ערה", 275), ("רחצ", 298), ("דש", 304), ("שדמ", 344), ("תער", 670)] {
+    for (s, n) in [
+        ("ער", 270),
+        ("ערב", 272),
+        ("ערה", 275),
+        ("רחצ", 298),
+        ("דש", 304),
+        ("שדמ", 344),
+        ("תער", 670),
+    ] {
         assert_eq!(num(s), Some(n), "{s}")
     }
     // Any other order is a word, not a number.
@@ -44,12 +52,25 @@ fn a_failure_nobody_foresaw_is_answered_and_the_data_folder_is_never_empty() {
     std::panic::set_hook(Box::new(|_| {}));
     let v = crate::guarded(|| panic!("unforeseen"));
     std::panic::set_hook(quiet);
-    assert!(v["error"].as_str().is_some_and(|e| e.starts_with("תקלה פנימית")), "{v}");
+    assert!(
+        v["error"]
+            .as_str()
+            .is_some_and(|e| e.starts_with("תקלה פנימית")),
+        "{v}"
+    );
     assert_eq!(crate::guarded(|| json!({"ok":true})), json!({"ok":true}));
     let at = |a: &str, p: &str| crate::appdata_from(Some(a.into()), Some(p.into()));
     assert_eq!(at("C:/data", "C:/me"), std::path::PathBuf::from("C:/data"));
-    assert_eq!(at("", "C:/me"), std::path::Path::new("C:/me").join("AppData").join("Roaming"));
-    assert!(crate::appdata_from(None, None).is_absolute(), "never the folder the program was started from");
+    assert_eq!(
+        at("", "C:/me"),
+        std::path::Path::new("C:/me")
+            .join("AppData")
+            .join("Roaming")
+    );
+    assert!(
+        crate::appdata_from(None, None).is_absolute(),
+        "never the folder the program was started from"
+    );
 }
 #[test]
 fn a_library_with_a_write_ahead_log_gets_no_files_beside_it() {
@@ -63,15 +84,25 @@ fn a_library_with_a_write_ahead_log_gets_no_files_beside_it() {
  insert into line values(1,1,1,'בראשית א א','בראשית ברא');").unwrap();
     drop(c);
     let names = || {
-        let mut v: Vec<_> = std::fs::read_dir(&dir).unwrap().map(|e| e.unwrap().file_name()).collect();
+        let mut v: Vec<_> = std::fs::read_dir(&dir)
+            .unwrap()
+            .map(|e| e.unwrap().file_name())
+            .collect();
         v.sort();
         v
     };
     assert_eq!(names(), ["seforim.db"], "the library is closed and whole");
     let mut app = App::default();
     app.load(path.clone(), false).unwrap();
-    assert_eq!(app.request(json!({"q":"בראשית א א"})).unwrap()["lines"], json!(["בראשית ברא"]));
-    assert_eq!(names(), ["seforim.db"], "nothing was written beside it while it was read");
+    assert_eq!(
+        app.request(json!({"q":"בראשית א א"})).unwrap()["lines"],
+        json!(["בראשית ברא"])
+    );
+    assert_eq!(
+        names(),
+        ["seforim.db"],
+        "nothing was written beside it while it was read"
+    );
     drop(app);
     assert_eq!(names(), ["seforim.db"], "nor after it was closed");
     let _ = std::fs::remove_dir_all(dir);
@@ -84,44 +115,99 @@ fn two_books_of_one_name_are_told_apart() {
  insert into line values(1,1,0,null,'יחיד'),(2,2,0,null,'הראשון'),(3,3,0,null,'השני'),(4,4,0,'בראשית א א','בראשית ברא');");
     let mut ask = |v| app.request(v).map_err(|e| e.to_string());
     // A book whose name is its own is told by its name, as it always was.
-    let alone = ask(json!({"op":"headings","bid":1})).unwrap()["start"].as_str().unwrap().to_string();
+    let alone = ask(json!({"op":"headings","bid":1})).unwrap()["start"]
+        .as_str()
+        .unwrap()
+        .to_string();
     assert_eq!(alone, "מקור::ספר יחיד::0");
     for (bid, text) in [(2, "הראשון"), (3, "השני")] {
         let start = ask(json!({"op":"headings","bid":bid})).unwrap()["start"].clone();
         let r = ask(json!({"q":start})).unwrap();
-        assert_eq!((r["bid"].as_i64(), &r["lines"]), (Some(bid), &json!([text])), "{start}");
-        assert_eq!(ask(json!({"q":r["q"]})).unwrap()["bid"], bid, "what it is opened by opens it again");
+        assert_eq!(
+            (r["bid"].as_i64(), &r["lines"]),
+            (Some(bid), &json!([text])),
+            "{start}"
+        );
+        assert_eq!(
+            ask(json!({"q":r["q"]})).unwrap()["bid"],
+            bid,
+            "what it is opened by opens it again"
+        );
     }
     // By its name the choice is between two places, and each opens its own book.
     let e = app.request(json!({"q":"ספר כפול"})).unwrap_err();
-    let list = e.downcast_ref::<crate::shelf::Choices>().unwrap().list.clone();
+    let list = e
+        .downcast_ref::<crate::shelf::Choices>()
+        .unwrap()
+        .list
+        .clone();
     assert_eq!(list.len(), 2);
     assert_ne!(list[0], list[1], "the two choices are not one and the same");
-    let mut opened: Vec<_> = list.iter().map(|q| app.request(json!({"q":q})).unwrap()["bid"].as_i64()).collect();
+    let mut opened: Vec<_> = list
+        .iter()
+        .map(|q| app.request(json!({"q":q})).unwrap()["bid"].as_i64())
+        .collect();
     opened.sort();
     assert_eq!(opened, [Some(2), Some(3)]);
     // A key kept from before, by the name alone, still opens.
-    assert_eq!(app.request(json!({"q":"מקור::ספר כפול::0"})).unwrap()["bid"], 2);
+    assert_eq!(
+        app.request(json!({"q":"מקור::ספר כפול::0"})).unwrap()["bid"],
+        2
+    );
     // A number that names another book now gives way to the name.
-    assert_eq!(app.request(json!({"q":"מקור::#1#ספר כפול::0"})).unwrap()["bid"], 2);
+    assert_eq!(
+        app.request(json!({"q":"מקור::#1#ספר כפול::0"})).unwrap()["bid"],
+        2
+    );
     drop(app);
     let _ = std::fs::remove_file(path);
 }
 /// The version is written in Cargo.toml. Whatever must repeat it agrees with it.
 #[test]
 fn one_version_everywhere() {
-    let version = concat!(env!("CARGO_PKG_VERSION_MAJOR"), ".", env!("CARGO_PKG_VERSION_MINOR"));
+    let version = concat!(
+        env!("CARGO_PKG_VERSION_MAJOR"),
+        ".",
+        env!("CARGO_PKG_VERSION_MINOR")
+    );
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
-    let read = |name: &str| std::fs::read_to_string(root.join(name)).unwrap_or_else(|e| panic!("{name}: {e}"));
-    assert!(read("installer.nsi").contains(&format!("!define VERSION \"{version}\"")), "installer.nsi");
-    assert!(read("README.md").lines().next().unwrap().contains(&format!("עיון {version}")), "README.md");
+    let read = |name: &str| {
+        std::fs::read_to_string(root.join(name)).unwrap_or_else(|e| panic!("{name}: {e}"))
+    };
+    assert!(
+        read("installer.nsi").contains(&format!("!define VERSION \"{version}\"")),
+        "installer.nsi"
+    );
+    assert!(
+        read("README.md")
+            .lines()
+            .next()
+            .unwrap()
+            .contains(&format!("עיון {version}")),
+        "README.md"
+    );
     let guide = read(&format!("Iyun-{version}-Guide-HE.md"));
-    assert!(guide.contains(&format!("# מדריך לעיון {version}")), "the guide");
+    assert!(
+        guide.contains(&format!("# מדריך לעיון {version}")),
+        "the guide"
+    );
     assert_eq!(crate::NAMED, format!("עיון {version}"));
-    assert!(crate::PAGE.contains(&format!("const VERSION = \"{version}\";")), "the page");
+    assert!(
+        crate::PAGE.contains(&format!("const VERSION = \"{version}\";")),
+        "the page"
+    );
     // The page and the window take it from there, and do not write it again.
-    for name in ["src/look.js", "src/shells.js", "src/roshem.js", "src/more.js", "src/main.rs"] {
-        assert!(!read(name).contains(&format!("עיון {version}")), "{name} writes the version by hand");
+    for name in [
+        "src/look.js",
+        "src/shells.js",
+        "src/roshem.js",
+        "src/more.js",
+        "src/main.rs",
+    ] {
+        assert!(
+            !read(name).contains(&format!("עיון {version}")),
+            "{name} writes the version by hand"
+        );
     }
 }
 /// The thread of the personal file has no library. Everything that is sent to
@@ -141,22 +227,30 @@ fn the_personal_file_is_served_without_a_library() {
     assert!(r["prefs"].is_object(), "{r}");
     let mut prefs = r["prefs"].clone();
     prefs["notes"] = json!({"בדיקת תהליכון":{"text":"נשמר"}});
-    app.request(json!({"op":"save","prefs":prefs,"today":"2026-12-30"})).unwrap();
+    app.request(json!({"op":"save","prefs":prefs,"today":"2026-12-30"}))
+        .unwrap();
     let again = App::default().request(json!({"op":"preferences"})).unwrap();
     assert_eq!(again["prefs"]["notes"]["בדיקת תהליכון"]["text"], "נשמר");
     assert!(app.request(json!({"op":"days"})).is_ok());
 }
 #[test]
 fn a_section_too_long_is_refused_and_not_cut() {
-    let (mut app, path) = sample("long", "create table book(id integer primary key,title text);
+    let (mut app, path) = sample(
+        "long",
+        "create table book(id integer primary key,title text);
  insert into book values(1,'שולחן ערוך, אורח חיים');
  create table line(id integer primary key,bookId,lineIndex,heRef,content);
  with recursive n(i) as (select 1 union all select i+1 from n where i<2300)
  insert into line select i,1,i,null,case when i%500=0 then '' else 'שורה' end from n;
  create table tocEntry(bookId,lineId,textId);insert into tocEntry values(1,1,1);
- create table tocText(id,text);insert into tocText values(1,'סימן א');");
+ create table tocText(id,text);insert into tocText values(1,'סימן א');",
+    );
     let r = app.request(json!({"q":"אוח א"}));
-    assert!(r.is_err(), "a part of the siman was shown as if it were all of it: {} lines", r.unwrap()["lines"].as_array().map_or(0, |l| l.len()));
+    assert!(
+        r.is_err(),
+        "a part of the siman was shown as if it were all of it: {} lines",
+        r.unwrap()["lines"].as_array().map_or(0, |l| l.len())
+    );
     drop(app);
     let _ = std::fs::remove_file(path);
 }
@@ -170,11 +264,31 @@ fn customary_numbers_and_hyphened_names() {
  create table tocEntry(bookId,lineId,textId);insert into tocEntry values(1,1,1),(1,2,2),(1,3,3),(2,4,4),(1,5,5),(1,6,6),(1,7,7);
  create table tocText(id,text);insert into tocText values(1,'סימן רסט'),(2,'סימן ער'),(3,'סימן רעא'),(4,'סימן א'),
  (5,'סימן שלג'),(6,'סימן שלד*'),(7,'סימן שלה');");
-    let lines = |app: &mut App, q: &str| app.request(json!({"q":q})).map(|v| v["lines"].clone()).map_err(|e| e.to_string());
-    assert_eq!(lines(&mut app, "אוח ער"), Ok(json!(["ער"])), "the customary order is read");
-    assert_eq!(lines(&mut app, "אוח 270"), Ok(json!(["ער"])), "and found by its number");
-    assert_eq!(lines(&mut app, "אוח רסט"), Ok(json!(["רסט"])), "the siman before it ends where it begins");
-    assert_eq!(lines(&mut app, "אוח שלג"), Ok(json!(["שלג"])), "a heading that is not read still ends the siman before it");
+    let lines = |app: &mut App, q: &str| {
+        app.request(json!({"q":q}))
+            .map(|v| v["lines"].clone())
+            .map_err(|e| e.to_string())
+    };
+    assert_eq!(
+        lines(&mut app, "אוח ער"),
+        Ok(json!(["ער"])),
+        "the customary order is read"
+    );
+    assert_eq!(
+        lines(&mut app, "אוח 270"),
+        Ok(json!(["ער"])),
+        "and found by its number"
+    );
+    assert_eq!(
+        lines(&mut app, "אוח רסט"),
+        Ok(json!(["רסט"])),
+        "the siman before it ends where it begins"
+    );
+    assert_eq!(
+        lines(&mut app, "אוח שלג"),
+        Ok(json!(["שלג"])),
+        "a heading that is not read still ends the siman before it"
+    );
     for q in ["אבן־העזר א", "אבן-העזר א", "אבן העזר א"] {
         assert_eq!(lines(&mut app, q), Ok(json!(["אבן העזר א"])), "{q}");
     }
@@ -794,7 +908,10 @@ fn words_through_a_foreign_index() {
     );
     assert_eq!(r["items"][0]["q"], "מקור::בראשית::0");
     assert_eq!(r["items"][0]["parts"], json!([["שולחן ערוך", true]]));
-    assert_eq!((&r["items"][0]["bid"], &r["items"][0]["lid"]), (&json!(1), &json!(1)));
+    assert_eq!(
+        (&r["items"][0]["bid"], &r["items"][0]["lid"]),
+        (&json!(1), &json!(1))
+    );
     let all = json!({"prefix":true,"spelling":true});
     let r = ask(&mut words, "שולחן ערוך", all.clone()).unwrap();
     assert_eq!(r["total"], 2);
@@ -838,7 +955,10 @@ fn words_through_a_foreign_index() {
         words.find(&lib, Some(&own), &path, &m).unwrap()
     };
     let r = mine("שולחן ערוך", json!({}));
-    assert_eq!((r["total"].as_u64(), r["unread"].as_u64()), (Some(2), Some(1)));
+    assert_eq!(
+        (r["total"].as_u64(), r["unread"].as_u64()),
+        (Some(2), Some(1))
+    );
     assert_eq!(r["items"][1]["q"], "מקור::שלי::2");
     assert_eq!(r["parts"][1][1], "ספרים אישיים");
     let r = mine("שולחן ערוך", json!({"node":r["parts"][1][0]}));
@@ -876,7 +996,10 @@ fn words_through_a_foreign_index() {
     }
     // The first search may have given way to the third, if it was not yet
     // done. The page between them was answered, and so was the last search.
-    assert_eq!(answered.iter().map(|a| a.0).collect::<Vec<_>>(), [21, 22, 23]);
+    assert_eq!(
+        answered.iter().map(|a| a.0).collect::<Vec<_>>(),
+        [21, 22, 23]
+    );
     assert_eq!((answered[1].1, answered[2].1), (false, false));
     queue.invalidate();
     assert!(queue.submit(PathBuf::new(), json!({"op":"words","seq":12,"q":"בדיקה"})));
@@ -896,7 +1019,12 @@ fn rambam_by_name() {
         .collect();
     let mut books = catalog(&rows);
     // As it is named after the library is read.
-    for (b, n) in books.iter_mut().filter(|b| b.kind == 'R').zip(names.split('|')).skip(3) {
+    for (b, n) in books
+        .iter_mut()
+        .filter(|b| b.kind == 'R')
+        .zip(names.split('|'))
+        .skip(3)
+    {
         b.title = format!("משנה תורה, הלכות {n}")
     }
     let id = |q: &str| {
@@ -932,7 +1060,16 @@ fn rambam_by_name() {
     assert_eq!(id("מלוה ולוה פי״ג הי״ד"), Some((2, 13, Some(14))));
     assert_eq!(id("מלוה ולוה ג"), Some((2, 3, None)));
     // Alone, these are first of all a tractate, a book of Tanach or a part.
-    for q in ["שבת ג ד", "סוכה ג ד", "כלים ג ד", "ביכורים ג ד", "מלכים ג ד", "סנהדרין ג ד", "מלוה ולוה", "אבגד ג ד"] {
+    for q in [
+        "שבת ג ד",
+        "סוכה ג ד",
+        "כלים ג ד",
+        "ביכורים ג ד",
+        "מלכים ג ד",
+        "סנהדרין ג ד",
+        "מלוה ולוה",
+        "אבגד ג ד",
+    ] {
         assert_eq!(id(q), None, "{q}")
     }
     assert_eq!(parse(&books, "שבת ג")[0].book.kind, 'B');

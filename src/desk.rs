@@ -125,7 +125,10 @@ mod tests {
     #[test]
     fn commands() {
         let p = |s: &str| program(s).map(|p| p.to_string_lossy().into_owned());
-        assert_eq!(p(r#""C:\a b\c.exe" "%1""#).as_deref(), Some(r"C:\a b\c.exe"));
+        assert_eq!(
+            p(r#""C:\a b\c.exe" "%1""#).as_deref(),
+            Some(r"C:\a b\c.exe")
+        );
         assert_eq!(p(r#"C:\a b\c.exe "%1""#).as_deref(), Some(r"C:\a b\c.exe"));
         assert_eq!(p(""), None);
         assert_eq!(p("rundll32 x.dll,Y %1"), None);

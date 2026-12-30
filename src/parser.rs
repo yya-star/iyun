@@ -37,8 +37,10 @@ pub fn num(s: &str) -> Option<u32> {
             (i - 17) * 100
         };
     }
-    (n > 0 && n <= 2000 && (heb(n as u32) == s || matches!(s, "יה" | "יו") || customary(n as u32, s)))
-        .then_some(n as u32)
+    (n > 0
+        && n <= 2000
+        && (heb(n as u32) == s || matches!(s, "יה" | "יו") || customary(n as u32, s)))
+    .then_some(n as u32)
 }
 /// Some numbers are written by custom in another order, so that they do not
 /// spell a word of ill omen: ער and not רע, שדמ and not שמד. Only these

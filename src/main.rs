@@ -82,7 +82,10 @@ pub fn appdata() -> PathBuf {
 /// Without %APPDATA% the personal files would be written wherever the program
 /// happened to be started from. They go to the usual place under the profile
 /// of the user, or else to the folder of temporary files.
-fn appdata_from(appdata: Option<std::ffi::OsString>, profile: Option<std::ffi::OsString>) -> PathBuf {
+fn appdata_from(
+    appdata: Option<std::ffi::OsString>,
+    profile: Option<std::ffi::OsString>,
+) -> PathBuf {
     let set = |v: Option<std::ffi::OsString>| v.filter(|v| !v.is_empty()).map(PathBuf::from);
     set(appdata)
         .or_else(|| set(profile).map(|p| p.join("AppData").join("Roaming")))
@@ -92,10 +95,18 @@ fn appdata_from(appdata: Option<std::ffi::OsString>, profile: Option<std::ffi::O
 /// In the window they have a thread of their own, so that a note is saved at
 /// once also while a long file is being read.
 pub(crate) fn personal(op: Option<&str>) -> bool {
-    matches!(op, Some("preferences" | "changed" | "recover" | "save" | "days" | "day"))
+    matches!(
+        op,
+        Some("preferences" | "changed" | "recover" | "save" | "days" | "day")
+    )
 }
 /// The name of the program with its version, which is written in Cargo.toml only.
-pub(crate) const NAMED: &str = concat!("עיון ", env!("CARGO_PKG_VERSION_MAJOR"), ".", env!("CARGO_PKG_VERSION_MINOR"));
+pub(crate) const NAMED: &str = concat!(
+    "עיון ",
+    env!("CARGO_PKG_VERSION_MAJOR"),
+    ".",
+    env!("CARGO_PKG_VERSION_MINOR")
+);
 /// A request that fails in a way that nobody foresaw is answered as an error,
 /// so that the thread which answers stays alive and the page is not left
 /// waiting for ever.
@@ -105,9 +116,7 @@ pub(crate) fn guarded(work: impl FnOnce() -> Value) -> Value {
     })
 }
 fn config() -> PathBuf {
-    appdata()
-        .join("Iyun")
-        .join("library.txt")
+    appdata().join("Iyun").join("library.txt")
 }
 fn discover() -> Vec<PathBuf> {
     let mut v = vec![];
@@ -204,11 +213,15 @@ impl App {
             }
             // The daily backups of the notes, and one of them to restore.
             Some("days") => {
-                return Ok(storage::list_days(&config().with_file_name("preferences.json")));
+                return Ok(storage::list_days(
+                    &config().with_file_name("preferences.json"),
+                ));
             }
             Some("day") => {
                 let file = config().with_file_name("preferences.json");
-                return Ok(json!({"data":storage::read_day(&file, msg["day"].as_str().unwrap_or(""))?}));
+                return Ok(
+                    json!({"data":storage::read_day(&file, msg["day"].as_str().unwrap_or(""))?}),
+                );
             }
             Some("recover") => {
                 let file = config().with_file_name("preferences.json");
@@ -239,10 +252,7 @@ impl App {
             }
             Some("import") => {
                 #[cfg(windows)]
-                if let Some(path) = Dialog::new()
-                    .add_filter("עיון", &["json"])
-                    .pick_file()
-                {
+                if let Some(path) = Dialog::new().add_filter("עיון", &["json"]).pick_file() {
                     if std::fs::metadata(&path)?.len() > 16 << 20 {
                         return Err("הקובץ גדול מדי".into());
                     }
@@ -386,7 +396,8 @@ impl App {
                         let mut more = own.browse(None)?;
                         own.note_scanned(&mut more);
                         for k in ["cats", "books"] {
-                            if let (Some(l), Some(m)) = (v[k].as_array_mut(), more[k].as_array_mut())
+                            if let (Some(l), Some(m)) =
+                                (v[k].as_array_mut(), more[k].as_array_mut())
                             {
                                 l.append(m)
                             }
@@ -424,7 +435,8 @@ impl App {
                     let mut more = own.search_titles(q);
                     own.note_scanned(&mut more);
                     let n = v["total"].as_u64().unwrap_or(0) + more["total"].as_u64().unwrap_or(0);
-                    if let (Some(l), Some(m)) = (v["books"].as_array_mut(), more["books"].as_array_mut())
+                    if let (Some(l), Some(m)) =
+                        (v["books"].as_array_mut(), more["books"].as_array_mut())
                     {
                         m.append(l);
                         *l = std::mem::take(m)
@@ -470,7 +482,9 @@ impl App {
             Some("around") => {
                 let get = |k: &str| msg[k].as_i64().ok_or("בקשה לא תקינה");
                 let more = msg["more"].as_i64().unwrap_or(4);
-                return self.lib_of(get("bid")?)?.around(get("bid")?, get("lid")?, more);
+                return self
+                    .lib_of(get("bid")?)?
+                    .around(get("bid")?, get("lid")?, more);
             }
             Some("trail") => {
                 let get = |k: &str| msg[k].as_i64().ok_or("בקשה לא תקינה");
@@ -485,11 +499,15 @@ impl App {
                 return self.lib_of(bid)?.about(bid);
             }
             Some("author") => {
-                return self.shelf()?.author(msg["id"].as_i64().ok_or("בקשה לא תקינה")?)
+                return self
+                    .shelf()?
+                    .author(msg["id"].as_i64().ok_or("בקשה לא תקינה")?)
             }
             Some("authors") => return self.shelf()?.authors(q),
             Some("aliyah") => {
-                return self.shelf()?.aliyah(q, msg["part"].as_u64().unwrap_or(1) as usize)
+                return self
+                    .shelf()?
+                    .aliyah(q, msg["part"].as_u64().unwrap_or(1) as usize)
             }
             // Another window of this program, with one source open in it.
             Some("window") => {
@@ -508,7 +526,9 @@ impl App {
             }
             Some("where") => {
                 let get = |k: &str| msg[k].as_i64().ok_or("בקשה לא תקינה");
-                return self.lib_of(get("bid")?)?.reference(get("bid")?, get("lid")?);
+                return self
+                    .lib_of(get("bid")?)?
+                    .reference(get("bid")?, get("lid")?);
             }
             Some("related") => {
                 let bid = msg["bid"].as_i64().ok_or("חסר מזהה ספר")?;
@@ -580,10 +600,7 @@ impl App {
             }
             Some("pick") => {
                 #[cfg(windows)]
-                if let Some(path) = Dialog::new()
-                    .add_filter("Otzaria", &["db"])
-                    .pick_file()
-                {
+                if let Some(path) = Dialog::new().add_filter("Otzaria", &["db"]).pick_file() {
                     return self.load(path, true);
                 }
                 return Ok(json!({"cancel":true}));
@@ -914,7 +931,10 @@ impl App {
     }
     fn lib_named(&self, title: &str) -> db::Result<&Library> {
         let mine = |o: &&Library| o.shelf.titles.iter().any(|t| t.1 == title);
-        self.own.as_ref().filter(mine).map_or_else(|| self.shelf(), Ok)
+        self.own
+            .as_ref()
+            .filter(mine)
+            .map_or_else(|| self.shelf(), Ok)
     }
     /// Read the list of the user's own books again, if it has changed.
     fn refresh_own(&mut self) {
