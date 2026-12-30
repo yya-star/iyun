@@ -821,6 +821,24 @@ fn words_through_a_foreign_index() {
     let reply = rx.recv_timeout(std::time::Duration::from_secs(10)).unwrap();
     assert_eq!(reply["total"], 1);
     assert_eq!(reply["seq"], 11);
+    // More results of a search do not stop a search asked just before them,
+    // and a new search does not stop them.
+    for (seq, more) in [(21, json!(null)), (22, json!(0)), (23, json!(null))] {
+        let mut msg = json!({"op":"words","seq":seq,"q":"שולחן ערוך"});
+        if !more.is_null() {
+            msg["from"] = more;
+        }
+        assert!(queue.submit(path.clone(), msg));
+    }
+    let mut answered = vec![];
+    for _ in 0..3 {
+        let r = rx.recv_timeout(std::time::Duration::from_secs(10)).unwrap();
+        answered.push((r["seq"].as_i64().unwrap(), r["cancelled"] == true));
+    }
+    // The first search may have given way to the third, if it was not yet
+    // done. The page between them was answered, and so was the last search.
+    assert_eq!(answered.iter().map(|a| a.0).collect::<Vec<_>>(), [21, 22, 23]);
+    assert_eq!((answered[1].1, answered[2].1), (false, false));
     queue.invalidate();
     assert!(queue.submit(PathBuf::new(), json!({"op":"words","seq":12,"q":"בדיקה"})));
     let reply = rx.recv_timeout(std::time::Duration::from_secs(10)).unwrap();

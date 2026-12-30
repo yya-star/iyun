@@ -160,6 +160,15 @@ impl Asked {
             .partition(|w| w.starts_with(['-', '–']) && !plain(w).is_empty());
         (Self::all(&yes.join(" ")), Self::all(&no.join(" ")))
     }
+    /// Whether one of the words to leave out is two words joined, as על־כן.
+    /// Left out word by word it would take away every line with either of
+    /// them, which is not what was asked.
+    fn joined(q: &str, without: &str) -> bool {
+        q.split_whitespace()
+            .filter(|w| w.starts_with(['-', '–']))
+            .chain(without.split_whitespace())
+            .any(|w| plain(w).split(' ').filter(|x| !x.is_empty()).count() > 1)
+    }
     fn all(q: &str) -> Vec<Self> {
         let mut out = vec![];
         for w in q.split_whitespace() {
@@ -939,7 +948,11 @@ impl Words {
     ) -> Result<Value> {
         let q = msg["q"].as_str().unwrap_or("");
         let (asked, mut bar) = Asked::parted(q);
-        bar.extend(Asked::all(msg["without"].as_str().unwrap_or("")));
+        let without = msg["without"].as_str().unwrap_or("");
+        if Asked::joined(q, without) {
+            return Err("אפשר להוציא מהחיפוש מילים בודדות, ולא צירוף במקף. יש לכתוב רק אחת מהמילים".into());
+        }
+        bar.extend(Asked::all(without));
         if asked.is_empty() && !bar.is_empty() {
             return Err("יש להקליד גם מילים שכן לחפש".into());
         }
@@ -1365,6 +1378,9 @@ mod tests {
         };
         assert!(look.finds("ואמר ליה") && !look.finds("ויאמר ליה"));
         assert!(look.bars("אמר לרבא") && !look.bars("אמר רבה"));
+        // Two words joined are not left out as if each stood alone.
+        assert!(Asked::joined("אמר -על־כן", "") && Asked::joined("אמר", "רבא על-כן"));
+        assert!(!Asked::joined("אמר על־כן -רבא", "אביי רבה"));
     }
     #[test]
     fn text_of_results() {
