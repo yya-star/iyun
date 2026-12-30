@@ -4,7 +4,6 @@
 use crate::{
     db::{params, Library},
     parser::{display, norm, num},
-    shelf::Place,
 };
 use serde_json::{json, Value};
 use std::{collections::HashMap, error::Error, sync::LazyLock};
@@ -196,7 +195,7 @@ impl Library {
                     place[&r.get::<_, i64>(0)?],
                     from as usize,
                     to as usize,
-                    Place::key(&r.get::<_, String>(4)?, r.get(5)?),
+                    self.key(r.get(3)?, &r.get::<_, String>(4)?, r.get(5)?),
                 ));
             }
         }

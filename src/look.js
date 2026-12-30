@@ -286,7 +286,7 @@ const TABS = {
   screen: "חלוניות ודף הבית",
   tools: "כפתורים",
   start: "פתיחה ונתונים",
-  fresh: "חדש ב־2.1",
+  fresh: "חדש ב־" + VERSION,
 };
 function setOption(o, value) {
   prefs[o.key] = value;
@@ -472,7 +472,9 @@ function settings(tab) {
     }
     if (settingsTab === "fresh")
       main.append(
-        node("h4", "בגרסה 2.1"),
+        node("h4", "בגרסה " + VERSION),
+        node("small", "תיקונים בלבד: הערה שנסגרה בלי שמירה אינה דורסת עוד הערה שמורה ומחכה כטיוטה, לשונית מוצמדת נשארת מוצמדת, סימנים בכתיב המקובל כמו ער ושדמ נפתחים, והתוכנה נפתחת גם כשקובץ ההעדפות פגום בחלקו."),
+        node("h4", "מגרסה 2.1"),
         node("small", "בחיפוש המילים אפשר לבחור ספרים או קטגוריות שלמות, שרק בהם ייעשה החיפוש. בתחתית הסרגל הימני יש כפתור לכל ההגדרות."),
         ...["searchPlace", "openingBold", "openingMarks", "smallRails"].map((k) => optionRow(option(k), draw)),
         node("h4", "מגרסה 2.0"),
@@ -518,7 +520,7 @@ function settings(tab) {
           Object.keys(TABS).forEach(resetOptions);
           draw();
         }),
-        node("small", "עיון 2.1 · הנתונים נשמרים במחשב זה בלבד. האיפוס אינו נוגע בהערות, בהדגשות ובמקורות השמורים."),
+        node("small", "עיון " + VERSION + " · הנתונים נשמרים במחשב זה בלבד. האיפוס אינו נוגע בהערות, בהדגשות ובמקורות השמורים."),
       );
     dialog.scrollTop = top;
   };
@@ -572,10 +574,21 @@ function toolRow(key, label) {
 const firstPrefs = structuredClone(prefs);
 function resetOptions(tab) {
   if (tab === "fresh") return;
-  for (const o of OPTIONS) if (o.tab === tab) prefs[o.key] = firstPrefs[o.key];
-  if (tab === "look")
-    for (const k of ["shell", "shells", "theme", "night", "nightFrom", "nightTo"])
+  // A fresh profile wears the classic dress, and each dress sets some values
+  // of its own. The reset goes back to those, as a new profile has them.
+  if (tab === "look") {
+    for (const k of ["shells", "theme", "night", "nightFrom", "nightTo"])
       prefs[k] = structuredClone(firstPrefs[k]);
+    prefs.shell = "classic";
+    prefs.theme = SHELLS.classic.set.theme;
+  }
+  const dress = SHELLS[shellName()].set,
+    changed = [];
+  for (const o of OPTIONS)
+    if (o.tab === tab) {
+      prefs[o.key] = o.key in dress ? dress[o.key] : structuredClone(firstPrefs[o.key]);
+      if (o.after && !changed.includes(o.after)) changed.push(o.after);
+    }
   if (tab === "marks") prefs.hidden = [];
   if (tab === "tools") {
     prefs.tools = [];
@@ -586,6 +599,8 @@ function resetOptions(tab) {
   apply();
   repaint();
   if (tab === "screen" || tab === "look") restoreSides();
+  // What each setting redraws when it is changed by hand.
+  for (const name of changed) after[name]?.();
   drawStatus();
   save();
 }
@@ -709,7 +724,7 @@ function goToPart() {
     );
 }
 click("flip", () => {
-  if (viewing("look") && railsOn()) closeSide("left");
+  if (viewing("look") && railsOn()) closeSide(sideOf("look"));
   else openLook();
 });
 
@@ -830,16 +845,16 @@ function openActions() {
 // Said once, on the home page, with the way to switch each thing off.
 function drawFresh() {
   const box = id("fresh");
-  box.hidden = prefs.seen === "2.1" || !connection.path;
+  box.hidden = prefs.seen === VERSION || !connection.path;
   if (box.hidden) return;
   const close = () => {
-    prefs.seen = "2.1";
+    prefs.seen = VERSION;
     save();
     box.hidden = true;
   };
   box.replaceChildren(
-    node("strong", "חדש בעיון 2.1"),
-    node("span", "חיפוש רק בספרים שבוחרים, תוצאות החיפוש בסרגל, בחלונית או באזור העיון, הדגשה וסימון של דיבור המתחיל, וכפתור לכל ההגדרות בסרגל הימני.", "grow"),
+    node("strong", "חדש בעיון " + VERSION),
+    node("span", "גרסת תיקונים: הערה שנסגרה בלי שמירה אינה דורסת עוד הערה שמורה ומחכה כטיוטה, לשונית מוצמדת נשארת מוצמדת, סימנים בכתיב המקובל כמו ער ושדמ נפתחים, והתוכנה נפתחת גם כשקובץ ההעדפות פגום בחלקו.", "grow"),
     button("לחיפוש", () => {
       close();
       openSearch();

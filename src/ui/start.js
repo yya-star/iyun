@@ -7,6 +7,7 @@ q.focus({ preventScroll: true });
   let p = await call("preferences");
   if (p.error) storageError = p.error;
   Object.assign(prefs, p.prefs);
+  tidyPrefs();
   firstDress();
   if (prefs.right === "notes") prefs.right = null;
   for (let [name, short, colour, shape] of p.commentators || [])
@@ -34,6 +35,7 @@ q.focus({ preventScroll: true });
         if (r.error) return notice(r.error);
         storageError = "";
         Object.assign(prefs, r.prefs);
+        tidyPrefs();
         apply();
         restoreSides();
         dialog.close();
@@ -41,11 +43,19 @@ q.focus({ preventScroll: true });
       }),
     );
   }
-  drawSession();
-  drawFresh();
-  restoreSides();
+  // One part that fails does not keep the others from being drawn.
+  const attempt = (part) => {
+    try {
+      part();
+    } catch (e) {
+      console.error(e);
+    }
+  };
+  attempt(drawSession);
+  attempt(drawFresh);
+  attempt(restoreSides);
   starting = false;
-  drawToday();
+  attempt(drawToday);
   const held = (session?.tabs || []).filter((t) => t.pinned);
   if (session && prefs.resume && connection.path) await openSet(session);
   else if (held.length && connection.path && !tabs.length) bringPinned(held);

@@ -98,7 +98,7 @@ dropdown("shelfMenu", () => [
   ["חיפוש מילים או דיבור המתחיל", openSearch, "Ctrl+Shift+F"],
   ["נפתחו לאחרונה", () => records("history")],
   ["מקורות שמורים", () => records("saved")],
-  ["הדגשות", allPaint, "Ctrl+H"],
+  ["הדגשות", allPaint],
   ["הערות אישיות", allNotes],
   ["חיבור למאגר", () => id("connect").click()],
   ["מדריך וקיצורים", () => id("guide").click()],

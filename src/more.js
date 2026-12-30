@@ -148,9 +148,10 @@ async function wake(i) {
   const tab = tabs[i];
   if (tab.waking) return;
   tab.waking = true;
-  await openRef(tab.data.q, true);
+  const opened = await openRef(tab.data.q, true);
   tab.waking = false;
-  if (tab.stub && active >= 0 && tabs[active] !== tab) {
+  // A source that did not open leaves the tab as it was, with the reason shown.
+  if (opened && tab.stub && tabs[active]?.data === opened && tabs[active] !== tab) {
     // The library names this place otherwise now. The new one takes its place.
     const fresh = tabs[active];
     fresh.pinned = true;
@@ -321,7 +322,7 @@ async function shelfSteps(cat, now) {
   if (r.error) return [];
   return [
     ...r.cats.map(([k, t]) => ({ text: t, into: steppedInto(k), now: t === now })),
-    ...r.books.map(([k, t]) => ({ text: t, now: t === now, go: (e) => openPlace("מקור::" + t + "::0", e) })),
+    ...r.books.map(([k, t]) => ({ text: t, now: t === now, go: (e) => openPlace("מקור::#" + k + "#" + t + "::0", e) })),
   ];
 }
 async function headSteps(bid, parent, now) {
@@ -732,6 +733,15 @@ async function openAliyah(p, name, part) {
   draw();
 }
 window.addEventListener("focus", () => !today.hidden && drawToday());
+// A window that stays in front over midnight shows the new day.
+let todayOf = new Date().toDateString();
+function newDay(now = new Date()) {
+  if (now.toDateString() === todayOf) return false;
+  todayOf = now.toDateString();
+  if (!today.hidden) drawToday();
+  return true;
+}
+setInterval(newDay, 60000);
 
 // Cross references: some of them by their words, and one after another.
 function referenceTools(box, r, v) {

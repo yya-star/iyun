@@ -4,7 +4,7 @@
 // taking its lock, so that Otzaria stays free to replace its files meanwhile.
 // Books are matched by title, since the index numbers them in its own way.
 use crate::db::{Library, Result};
-use crate::shelf::{plain, Place};
+use crate::shelf::plain;
 use serde_json::{json, Value};
 use std::{
     collections::{HashMap, HashSet},
@@ -20,8 +20,8 @@ use tantivy::{
     collector::{Collector, SegmentCollector},
     columnar::Column,
     directory::{error::*, *},
-    query::{BooleanQuery, Query, RegexPhraseQuery, RegexQuery},
     postings::Postings,
+    query::{BooleanQuery, Query, RegexPhraseQuery, RegexQuery},
     schema::{Field, IndexRecordOption},
     DocId, DocSet, HasLen, ReloadPolicy, Score, Searcher, SegmentOrdinal, SegmentReader,
     TERMINATED,
@@ -159,6 +159,15 @@ impl Asked {
             .split_whitespace()
             .partition(|w| w.starts_with(['-', '–']) && !plain(w).is_empty());
         (Self::all(&yes.join(" ")), Self::all(&no.join(" ")))
+    }
+    /// Whether one of the words to leave out is two words joined, as על־כן.
+    /// Left out word by word it would take away every line with either of
+    /// them, which is not what was asked.
+    fn joined(q: &str, without: &str) -> bool {
+        q.split_whitespace()
+            .filter(|w| w.starts_with(['-', '–']))
+            .chain(without.split_whitespace())
+            .any(|w| plain(w).split(' ').filter(|x| !x.is_empty()).count() > 1)
     }
     fn all(q: &str) -> Vec<Self> {
         let mut out = vec![];
@@ -643,7 +652,13 @@ impl Open {
         } else {
             let each = list
                 .iter()
-                .map(|p| Ok(Box::new(RegexQuery::from_pattern(p, self.text)?) as Box<dyn Query>))
+                .map(|p| {
+                    // A word too long for the index to take in is too broad.
+                    let q = RegexQuery::from_pattern(p, self.text).map_err(|_| {
+                        "החיפוש רחב מדי. אפשר לקצר את המילה או לכבות את הכתיב החסר והמלא"
+                    })?;
+                    Ok(Box::new(q) as Box<dyn Query>)
+                })
                 .collect::<Result<Vec<_>>>()?;
             Box::new(BooleanQuery::intersection(each))
         };
@@ -742,12 +757,7 @@ fn chain(
     None
 }
 /// The place of the words in a line: which of its words match.
-fn placed(
-    line: &[impl AsRef<str>],
-    asked: &[Asked],
-    loose: Loose,
-    how: How,
-) -> Option<Vec<usize>> {
+fn placed(line: &[impl AsRef<str>], asked: &[Asked], loose: Loose, how: How) -> Option<Vec<usize>> {
     if let (How::Near { gap, ordered }, true) = (how, asked.len() > 1) {
         let places = line.iter().enumerate().map(|(i, w)| {
             let fits = asked.iter().enumerate().map(|(k, a)| {
@@ -760,7 +770,12 @@ fn placed(
     }
     if how == How::Phrase {
         return (0..(line.len() + 1).checked_sub(asked.len())?)
-            .find(|&i| asked.iter().zip(&line[i..]).all(|(a, w)| a.fits(w.as_ref(), loose)))
+            .find(|&i| {
+                asked
+                    .iter()
+                    .zip(&line[i..])
+                    .all(|(a, w)| a.fits(w.as_ref(), loose))
+            })
             .map(|i| (i..i + asked.len()).collect());
     }
     // The closest group of words which contains all that was asked for.
@@ -934,7 +949,13 @@ impl Words {
     ) -> Result<Value> {
         let q = msg["q"].as_str().unwrap_or("");
         let (asked, mut bar) = Asked::parted(q);
-        bar.extend(Asked::all(msg["without"].as_str().unwrap_or("")));
+        let without = msg["without"].as_str().unwrap_or("");
+        if Asked::joined(q, without) {
+            return Err(
+                "אפשר להוציא מהחיפוש מילים בודדות, ולא צירוף במקף. יש לכתוב רק אחת מהמילים".into(),
+            );
+        }
+        bar.extend(Asked::all(without));
         if asked.is_empty() && !bar.is_empty() {
             return Err("יש להקליד גם מילים שכן לחפש".into());
         }
@@ -980,7 +1001,10 @@ impl Words {
             (None, None) => None,
             (books, cats) => {
                 let ids = |l: Option<&Vec<Value>>| {
-                    l.into_iter().flatten().filter_map(Value::as_i64).collect::<Vec<_>>()
+                    l.into_iter()
+                        .flatten()
+                        .filter_map(Value::as_i64)
+                        .collect::<Vec<_>>()
                 };
                 let mut all = ids(books).into_iter().collect::<HashSet<_>>();
                 for cat in ids(cats) {
@@ -1034,7 +1058,9 @@ impl Words {
         };
         let own = own.filter(|_| only.as_ref().is_none_or(|l| l.iter().any(|b| *b < 0)));
         // Files may change at any time, so that these are always looked at.
-        let marks = own.filter(|_| scope.is_none()).map_or(0, |own| own.own_marks());
+        let marks = own
+            .filter(|_| scope.is_none())
+            .map_or(0, |own| own.own_marks());
         let without = msg["without"].as_str().unwrap_or("");
         let key = format!("{q}|{without}|{loose:?}|{how:?}|{within}|{marks}");
         let all = match &o.last {
@@ -1104,7 +1130,7 @@ impl Words {
             let (words, folded) = shown(&text);
             // The index also covers footnotes, which are not part of the line.
             let at = placed(&folded, &asked, loose, how);
-            items.push(json!({"q":Place::key(&book.title,row),"ref":href.unwrap_or_else(||format!("{}, שורה {}",book.title,row+1)),"parts":excerpt(&words,at.as_deref().unwrap_or(&[])),"aside":at.is_none(),"bid":bid,"lid":from.line_id(bid,row),"locked":from.credit(bid).1}));
+            items.push(json!({"q":from.key(bid,&book.title,row),"ref":href.unwrap_or_else(||format!("{}, שורה {}",book.title,row+1)),"parts":excerpt(&words,at.as_deref().unwrap_or(&[])),"aside":at.is_none(),"bid":bid,"lid":from.line_id(bid,row),"locked":from.credit(bid).1}));
         }
         let next = (from + items.len() < page.len()).then_some(from + items.len());
         Ok(
@@ -1291,7 +1317,12 @@ mod tests {
             .map(fold)
             .collect::<Vec<_>>();
         let find = |q: &str, gap, ordered| {
-            placed(&line, &Asked::all(q), Loose::default(), How::Near { gap, ordered })
+            placed(
+                &line,
+                &Asked::all(q),
+                Loose::default(),
+                How::Near { gap, ordered },
+            )
         };
         assert_eq!(find("אמר רבא", 0, true), Some(vec![0, 1]));
         assert_eq!(find("רבא אמר", 0, true), None);
@@ -1360,6 +1391,9 @@ mod tests {
         };
         assert!(look.finds("ואמר ליה") && !look.finds("ויאמר ליה"));
         assert!(look.bars("אמר לרבא") && !look.bars("אמר רבה"));
+        // Two words joined are not left out as if each stood alone.
+        assert!(Asked::joined("אמר -על־כן", "") && Asked::joined("אמר", "רבא על-כן"));
+        assert!(!Asked::joined("אמר על־כן -רבא", "אביי רבה"));
     }
     #[test]
     fn text_of_results() {

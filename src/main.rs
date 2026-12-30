@@ -1,4 +1,7 @@
 #![cfg_attr(windows, windows_subsystem = "windows")]
+// Much of the program serves the window, which is built for Windows only.
+// Elsewhere, where only the engine and its tests are built, it is not dead.
+#![cfg_attr(not(windows), allow(dead_code, unused_imports))]
 mod about;
 mod anchors;
 mod beside;
@@ -38,6 +41,10 @@ pub static TESTING: AtomicBool = AtomicBool::new(false);
 /// Whether the text of PDF files of the user's own is read, as the setting
 /// says. Off, such files open in another program, as before.
 pub static PDF_TEXT: AtomicBool = AtomicBool::new(true);
+/// The switch above is one for the whole program. The tests run side by side,
+/// so a test that turns it, or that needs it as it is, holds this meanwhile.
+#[cfg(test)]
+pub static PDF_SWITCH: std::sync::Mutex<()> = std::sync::Mutex::new(());
 /// A file dialog of Windows, which under test answers as if cancelled.
 #[cfg(windows)]
 struct Dialog(Option<rfd::FileDialog>);
@@ -74,12 +81,46 @@ pub fn appdata() -> PathBuf {
     #[cfg(test)]
     return tests::appdata();
     #[cfg(not(test))]
-    PathBuf::from(std::env::var_os("APPDATA").unwrap_or_default())
+    appdata_from(std::env::var_os("APPDATA"), std::env::var_os("USERPROFILE"))
+}
+/// Without %APPDATA% the personal files would be written wherever the program
+/// happened to be started from. They go to the usual place under the profile
+/// of the user, or else to the folder of temporary files.
+fn appdata_from(
+    appdata: Option<std::ffi::OsString>,
+    profile: Option<std::ffi::OsString>,
+) -> PathBuf {
+    let set = |v: Option<std::ffi::OsString>| v.filter(|v| !v.is_empty()).map(PathBuf::from);
+    set(appdata)
+        .or_else(|| set(profile).map(|p| p.join("AppData").join("Roaming")))
+        .unwrap_or_else(|| std::env::temp_dir().join("Iyun-data"))
+}
+/// The requests about the personal file: settings, notes and their backups.
+/// In the window they have a thread of their own, so that a note is saved at
+/// once also while a long file is being read.
+pub(crate) fn personal(op: Option<&str>) -> bool {
+    matches!(
+        op,
+        Some("preferences" | "changed" | "recover" | "save" | "days" | "day")
+    )
+}
+/// The name of the program with its version, which is written in Cargo.toml only.
+pub(crate) const NAMED: &str = concat!(
+    "עיון ",
+    env!("CARGO_PKG_VERSION_MAJOR"),
+    ".",
+    env!("CARGO_PKG_VERSION_MINOR")
+);
+/// A request that fails in a way that nobody foresaw is answered as an error,
+/// so that the thread which answers stays alive and the page is not left
+/// waiting for ever.
+pub(crate) fn guarded(work: impl FnOnce() -> Value) -> Value {
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(work)).unwrap_or_else(|_| {
+        json!({"error":"תקלה פנימית בבקשה הזאת. אפשר להמשיך לעבוד. אם היא חוזרת, כדאי לסגור את עיון ולפתוח שוב"})
+    })
 }
 fn config() -> PathBuf {
-    appdata()
-        .join("Iyun")
-        .join("library.txt")
+    appdata().join("Iyun").join("library.txt")
 }
 fn discover() -> Vec<PathBuf> {
     let mut v = vec![];
@@ -176,11 +217,15 @@ impl App {
             }
             // The daily backups of the notes, and one of them to restore.
             Some("days") => {
-                return Ok(storage::list_days(&config().with_file_name("preferences.json")));
+                return Ok(storage::list_days(
+                    &config().with_file_name("preferences.json"),
+                ));
             }
             Some("day") => {
                 let file = config().with_file_name("preferences.json");
-                return Ok(json!({"data":storage::read_day(&file, msg["day"].as_str().unwrap_or(""))?}));
+                return Ok(
+                    json!({"data":storage::read_day(&file, msg["day"].as_str().unwrap_or(""))?}),
+                );
             }
             Some("recover") => {
                 let file = config().with_file_name("preferences.json");
@@ -211,10 +256,7 @@ impl App {
             }
             Some("import") => {
                 #[cfg(windows)]
-                if let Some(path) = Dialog::new()
-                    .add_filter("עיון", &["json"])
-                    .pick_file()
-                {
+                if let Some(path) = Dialog::new().add_filter("עיון", &["json"]).pick_file() {
                     if std::fs::metadata(&path)?.len() > 16 << 20 {
                         return Err("הקובץ גדול מדי".into());
                     }
@@ -358,7 +400,8 @@ impl App {
                         let mut more = own.browse(None)?;
                         own.note_scanned(&mut more);
                         for k in ["cats", "books"] {
-                            if let (Some(l), Some(m)) = (v[k].as_array_mut(), more[k].as_array_mut())
+                            if let (Some(l), Some(m)) =
+                                (v[k].as_array_mut(), more[k].as_array_mut())
                             {
                                 l.append(m)
                             }
@@ -396,7 +439,8 @@ impl App {
                     let mut more = own.search_titles(q);
                     own.note_scanned(&mut more);
                     let n = v["total"].as_u64().unwrap_or(0) + more["total"].as_u64().unwrap_or(0);
-                    if let (Some(l), Some(m)) = (v["books"].as_array_mut(), more["books"].as_array_mut())
+                    if let (Some(l), Some(m)) =
+                        (v["books"].as_array_mut(), more["books"].as_array_mut())
                     {
                         m.append(l);
                         *l = std::mem::take(m)
@@ -442,7 +486,9 @@ impl App {
             Some("around") => {
                 let get = |k: &str| msg[k].as_i64().ok_or("בקשה לא תקינה");
                 let more = msg["more"].as_i64().unwrap_or(4);
-                return self.lib_of(get("bid")?)?.around(get("bid")?, get("lid")?, more);
+                return self
+                    .lib_of(get("bid")?)?
+                    .around(get("bid")?, get("lid")?, more);
             }
             Some("trail") => {
                 let get = |k: &str| msg[k].as_i64().ok_or("בקשה לא תקינה");
@@ -457,11 +503,15 @@ impl App {
                 return self.lib_of(bid)?.about(bid);
             }
             Some("author") => {
-                return self.shelf()?.author(msg["id"].as_i64().ok_or("בקשה לא תקינה")?)
+                return self
+                    .shelf()?
+                    .author(msg["id"].as_i64().ok_or("בקשה לא תקינה")?)
             }
             Some("authors") => return self.shelf()?.authors(q),
             Some("aliyah") => {
-                return self.shelf()?.aliyah(q, msg["part"].as_u64().unwrap_or(1) as usize)
+                return self
+                    .shelf()?
+                    .aliyah(q, msg["part"].as_u64().unwrap_or(1) as usize)
             }
             // Another window of this program, with one source open in it.
             Some("window") => {
@@ -480,7 +530,9 @@ impl App {
             }
             Some("where") => {
                 let get = |k: &str| msg[k].as_i64().ok_or("בקשה לא תקינה");
-                return self.lib_of(get("bid")?)?.reference(get("bid")?, get("lid")?);
+                return self
+                    .lib_of(get("bid")?)?
+                    .reference(get("bid")?, get("lid")?);
             }
             Some("related") => {
                 let bid = msg["bid"].as_i64().ok_or("חסר מזהה ספר")?;
@@ -552,10 +604,7 @@ impl App {
             }
             Some("pick") => {
                 #[cfg(windows)]
-                if let Some(path) = Dialog::new()
-                    .add_filter("Otzaria", &["db"])
-                    .pick_file()
-                {
+                if let Some(path) = Dialog::new().add_filter("Otzaria", &["db"]).pick_file() {
                     return self.load(path, true);
                 }
                 return Ok(json!({"cancel":true}));
@@ -566,8 +615,8 @@ impl App {
         if q.starts_with(shelf::PLACE) || alone.is_some() {
             let title = alone
                 .or(q.strip_prefix(shelf::PLACE))
-                .and_then(|s| s.rsplit_once("::"))
-                .map_or("", |s| s.0);
+                .and_then(shelf::Place::parts)
+                .map_or("", |s| s.1);
             let lib = self.lib_named(title)?;
             let key = alone.map_or(q.to_string(), |s| format!("{}{s}", shelf::PLACE));
             let place = lib.locate(&key, 60)?.ok_or("הפניה לא תקינה")?;
@@ -886,7 +935,10 @@ impl App {
     }
     fn lib_named(&self, title: &str) -> db::Result<&Library> {
         let mine = |o: &&Library| o.shelf.titles.iter().any(|t| t.1 == title);
-        self.own.as_ref().filter(mine).map_or_else(|| self.shelf(), Ok)
+        self.own
+            .as_ref()
+            .filter(mine)
+            .map_or_else(|| self.shelf(), Ok)
     }
     /// Read the list of the user's own books again, if it has changed.
     fn refresh_own(&mut self) {
@@ -903,7 +955,7 @@ impl App {
         let alone = q.starts_with(beside::ALONE);
         let key = |line: i64| match lib.section(p.bid, line) {
             Ok(s) => {
-                let key = shelf::Place::key(&s.title, s.lo);
+                let key = lib.key(s.bid, &s.title, s.lo);
                 if alone {
                     key.replacen(shelf::PLACE, beside::ALONE, 1)
                 } else {
@@ -929,7 +981,7 @@ impl App {
             .section(p.bid, p.lo)
             .ok()
             .filter(|s| !p.whole && (p.lo - s.lo).max(0) + (s.hi - p.hi).max(0) > 1)
-            .map(|s| shelf::Place::key(&s.title, p.lo));
+            .map(|s| lib.key(s.bid, &s.title, p.lo));
         let coded = q.starts_with(shelf::PLACE) || alone;
         let show = if coded {
             p.label.clone()
@@ -972,7 +1024,8 @@ impl App {
     #[cfg(any(test, not(windows), debug_assertions))]
     fn answer(&mut self, line: &str) -> Value {
         let request: Value = serde_json::from_str(line).unwrap_or_default();
-        let mut v = self.request(request.clone()).unwrap_or_else(failure);
+        let asked = request.clone();
+        let mut v = guarded(|| self.request(asked).unwrap_or_else(failure));
         v["seq"] = request["seq"].clone();
         v
     }
@@ -1130,29 +1183,41 @@ fn main() {
     let search = search_worker::SearchWorker::new(move |answer| {
         let _ = search_proxy.send_event(answer.to_string());
     });
-    let (tx, rx) = std::sync::mpsc::channel::<String>();
+    let (tx, rx) = std::sync::mpsc::channel::<Value>();
     std::thread::spawn(move || {
         let mut app = App::default();
-        for s in rx {
-            if let Ok(msg) = serde_json::from_str::<Value>(&s) {
-                let seq = msg["seq"].clone();
-                if msg["op"] == "words" && search.submit(app.path.clone(), msg.clone()) {
-                    continue;
-                }
-                let reset = matches!(msg["op"].as_str(), Some("pick" | "start" | "wordsPlace"));
-                let mut v = app.request(msg).unwrap_or_else(failure);
-                if reset && v["error"].is_null() && v["cancel"] != true {
-                    search.invalidate();
-                }
-                v["seq"] = seq;
-                if proxy.send_event(v.to_string()).is_err() {
-                    break;
-                }
+        for msg in rx {
+            let seq = msg["seq"].clone();
+            if msg["op"] == "words" && search.submit(app.path.clone(), msg.clone()) {
+                continue;
+            }
+            let reset = matches!(msg["op"].as_str(), Some("pick" | "start" | "wordsPlace"));
+            let mut v = guarded(|| app.request(msg).unwrap_or_else(failure));
+            if reset && v["error"].is_null() && v["cancel"] != true {
+                search.invalidate();
+            }
+            v["seq"] = seq;
+            if proxy.send_event(v.to_string()).is_err() {
+                break;
+            }
+        }
+    });
+    // The personal file is read and written on a thread of its own.
+    let (keep_tx, keep_rx) = std::sync::mpsc::channel::<Value>();
+    let keep_proxy = events.create_proxy();
+    std::thread::spawn(move || {
+        let mut app = App::default();
+        for msg in keep_rx {
+            let seq = msg["seq"].clone();
+            let mut v = guarded(|| app.request(msg).unwrap_or_else(failure));
+            v["seq"] = seq;
+            if keep_proxy.send_event(v.to_string()).is_err() {
+                break;
             }
         }
     });
     let window = WindowBuilder::new()
-        .with_title("עיון 2.1")
+        .with_title(NAMED)
         .with_inner_size(LogicalSize::new(1080., 760.))
         .with_min_inner_size(LogicalSize::new(550., 475.))
         .with_visible(false)
@@ -1164,7 +1229,13 @@ fn main() {
     window.set_visible(true);
     // The open source is named in the title bar and in the task bar.
     let naming = events.create_proxy();
-    let web = match wry::WebViewBuilder::new()
+    // What the view keeps for itself goes beside the personal files of the
+    // user, and not beside the program, where it may not be allowed to write.
+    let kept = std::env::var_os("LOCALAPPDATA")
+        .filter(|v| !v.is_empty())
+        .map(|v| PathBuf::from(v).join("Iyun").join("WebView"));
+    let context: &'static mut wry::WebContext = Box::leak(Box::new(wry::WebContext::new(kept)));
+    let web = match wry::WebViewBuilder::new_with_web_context(context)
         .with_document_title_changed_handler(move |t| {
             let _ = naming.send_event(json!({ "title": t }).to_string());
         })
@@ -1173,8 +1244,12 @@ fn main() {
         .with_ipc_handler(move |req| {
             if req.body() == "reading-saved" {
                 let _ = close_proxy.send_event("reading-saved".into());
-            } else {
-                let _ = tx.send(req.body().to_owned());
+            } else if let Ok(msg) = serde_json::from_str::<Value>(req.body()) {
+                let _ = if personal(msg["op"].as_str()) {
+                    keep_tx.send(msg)
+                } else {
+                    tx.send(msg)
+                };
             }
         })
         .build(&window)

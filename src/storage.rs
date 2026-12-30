@@ -25,10 +25,13 @@ fn days_dir(file: &Path) -> std::path::PathBuf {
 }
 fn is_day(day: &str) -> bool {
     day.len() == 10
-        && day
-            .bytes()
-            .enumerate()
-            .all(|(i, c)| if i == 4 || i == 7 { c == b'-' } else { c.is_ascii_digit() })
+        && day.bytes().enumerate().all(|(i, c)| {
+            if i == 4 || i == 7 {
+                c == b'-'
+            } else {
+                c.is_ascii_digit()
+            }
+        })
 }
 /// Before the first change of a day to the user's work, what there was until
 /// then is kept under the name of the day. Only the newest backups are kept.
@@ -40,7 +43,8 @@ fn daily(file: &Path, current: &Value, today: &str) -> Result<()> {
     let mut any = false;
     for k in WORK {
         let v = current.get(k).cloned().unwrap_or(json!(null));
-        any |= v.as_object().is_some_and(|o| !o.is_empty()) || v.as_array().is_some_and(|a| !a.is_empty());
+        any |= v.as_object().is_some_and(|o| !o.is_empty())
+            || v.as_array().is_some_and(|a| !a.is_empty());
         work[k] = v;
     }
     let dir = days_dir(file);
@@ -65,7 +69,10 @@ fn days(file: &Path) -> Vec<(String, std::path::PathBuf)> {
         .flatten()
         .filter_map(|e| {
             let name = e.file_name().to_string_lossy().into_owned();
-            let day = name.strip_prefix("notes-")?.strip_suffix(".json")?.to_string();
+            let day = name
+                .strip_prefix("notes-")?
+                .strip_suffix(".json")?
+                .to_string();
             is_day(&day).then(|| (day, e.path()))
         })
         .collect::<Vec<_>>();
@@ -77,12 +84,18 @@ fn days(file: &Path) -> Vec<(String, std::path::PathBuf)> {
 pub fn list_days(file: &Path) -> Value {
     let mut out = vec![];
     for (day, path) in days(file).into_iter().rev() {
-        let Ok(v) = fs::read(&path).map_err(|_| ()).and_then(|b| serde_json::from_slice::<Value>(&b).map_err(|_| ())) else {
+        let Ok(v) = fs::read(&path)
+            .map_err(|_| ())
+            .and_then(|b| serde_json::from_slice::<Value>(&b).map_err(|_| ()))
+        else {
             out.push(json!({"day":day,"damaged":true}));
             continue;
         };
         let count = |k: &str| {
-            v[k].as_object().map(|o| o.len()).or_else(|| v[k].as_array().map(Vec::len)).unwrap_or(0)
+            v[k].as_object()
+                .map(|o| o.len())
+                .or_else(|| v[k].as_array().map(Vec::len))
+                .unwrap_or(0)
         };
         let notes = v["notes"]
             .as_object()
@@ -101,7 +114,8 @@ pub fn read_day(file: &Path, day: &str) -> Result<Value> {
     if !is_day(day) {
         return Err("בקשה לא תקינה".into());
     }
-    let bytes = fs::read(days_dir(file).join(format!("notes-{day}.json"))).map_err(|_| "הגיבוי הזה אינו קיים עוד")?;
+    let bytes = fs::read(days_dir(file).join(format!("notes-{day}.json")))
+        .map_err(|_| "הגיבוי הזה אינו קיים עוד")?;
     serde_json::from_slice(&bytes).map_err(|_| "קובץ הגיבוי פגום".into())
 }
 fn validate(v: &Value) -> Result<()> {
@@ -121,11 +135,26 @@ fn validate(v: &Value) -> Result<()> {
     }
     Ok(())
 }
+/// The file as it is. Another window that is writing it, or a program that
+/// checks files, may hold it for a moment: a few tries, a moment apart, before
+/// it is said that it can not be read.
+fn bytes(path: &Path) -> std::io::Result<Vec<u8>> {
+    let mut tries = 0;
+    loop {
+        match fs::read(path) {
+            Err(e) if e.kind() != ErrorKind::NotFound && tries < 5 => {
+                tries += 1;
+                std::thread::sleep(std::time::Duration::from_millis(40));
+            }
+            done => return done,
+        }
+    }
+}
 fn read(path: &Path) -> Result<Value> {
-    let data = match fs::read(path) {
+    let data = match bytes(path) {
         Ok(bytes) => bytes,
         // The file is gone, but not what was kept of it.
-        Err(e) if e.kind() == ErrorKind::NotFound => match fs::read(path.with_extension("bak")) {
+        Err(e) if e.kind() == ErrorKind::NotFound => match bytes(&path.with_extension("bak")) {
             Ok(bytes) => bytes,
             Err(e) if e.kind() == ErrorKind::NotFound => return Ok(json!({})),
             Err(e) => return Err(e.into()),
@@ -172,7 +201,10 @@ fn merge(old: &Value, local: &Value, disk: &Value) -> Result<Value> {
         merged[k] = v.clone();
     }
     merged["notes"] = by_key(old, local, disk, "notes", true)?;
-    if [old, local, disk].iter().any(|x| x.get("noteDrafts").is_some()) {
+    if [old, local, disk]
+        .iter()
+        .any(|x| x.get("noteDrafts").is_some())
+    {
         merged["noteDrafts"] = by_key(old, local, disk, "noteDrafts", false)?;
     }
     Ok(merged)
@@ -182,9 +214,18 @@ fn merge(old: &Value, local: &Value, disk: &Value) -> Result<Value> {
 /// the same note make a conflict; for a draft the later one stands.
 fn by_key(old: &Value, local: &Value, disk: &Value, name: &str, strict: bool) -> Result<Value> {
     let empty = json!({});
-    let of = |x: &Value| x.get(name).filter(|v| v.is_object()).cloned().unwrap_or_else(|| empty.clone());
+    let of = |x: &Value| {
+        x.get(name)
+            .filter(|v| v.is_object())
+            .cloned()
+            .unwrap_or_else(|| empty.clone())
+    };
     let was = of(old);
-    let mine = local.get(name).filter(|v| v.is_object()).cloned().unwrap_or_else(|| was.clone());
+    let mine = local
+        .get(name)
+        .filter(|v| v.is_object())
+        .cloned()
+        .unwrap_or_else(|| was.clone());
     let mut all = of(disk);
     for key in was
         .as_object()
@@ -237,8 +278,8 @@ impl Store {
         if current != merged {
             let kept = file.with_extension("bak");
             // A previous session must not survive clearing history.
-            let clear = merged["keep"] == false
-                || merged["history"].as_array().is_some_and(Vec::is_empty);
+            let clear =
+                merged["keep"] == false || merged["history"].as_array().is_some_and(Vec::is_empty);
             // Scrolling is saved all the time. If each of these took the place
             // of the backup, a note erased by mistake would be gone from it
             // within a moment. Only a change of the user's own work does.
@@ -286,6 +327,25 @@ impl Store {
 #[cfg(test)]
 mod tests {
     use super::*;
+    /// A file that can not be read for a moment is not taken for a damaged one.
+    #[test]
+    fn a_file_held_for_a_moment_is_read() {
+        let dir = std::env::temp_dir().join(format!("iyun-held-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        let file = dir.join("preferences.json");
+        // A folder in its place can not be read as a file, as a held file can not.
+        fs::create_dir_all(&file).unwrap();
+        let later = file.clone();
+        let free = std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(60));
+            fs::remove_dir(&later).unwrap();
+            fs::write(&later, r#"{"notes":{"x":{"text":"a"}}}"#).unwrap();
+        });
+        let got = read(&file).map_err(|e| e.to_string());
+        free.join().unwrap();
+        assert_eq!(got, Ok(json!({"notes":{"x":{"text":"a"}}})));
+        fs::remove_dir_all(dir).unwrap();
+    }
     #[test]
     fn two_windows_and_damage() -> Result<()> {
         let dir = std::env::temp_dir().join(format!("iyun-store-{}", std::process::id()));
@@ -300,8 +360,14 @@ mod tests {
             read(&file)?["notes"],
             json!({"x":{"text":"a"},"y":{"text":"b"}})
         );
-        b.save(&file, &json!({"notes":{"x":{"text":"c"},"y":{"text":"b"}}}), "")?;
-        assert!(a.save(&file, &json!({"notes":{"x":{"text":"d"}}}), "").is_err());
+        b.save(
+            &file,
+            &json!({"notes":{"x":{"text":"c"},"y":{"text":"b"}}}),
+            "",
+        )?;
+        assert!(a
+            .save(&file, &json!({"notes":{"x":{"text":"d"}}}), "")
+            .is_err());
         assert_eq!(read(&file)?["notes"]["x"]["text"], "c");
         assert_eq!(
             read(&file.with_extension("bak"))?["notes"]["x"]["text"],
@@ -373,7 +439,11 @@ mod concurrency {
         let mut s = Store::default();
         s.load(&file, false)?;
         // No backup of nothing, and none for a change of reading alone.
-        s.save(&file, &json!({"notes":{"a":{"text":"first","label":"שם · א"}}}), "2026-01-01")?;
+        s.save(
+            &file,
+            &json!({"notes":{"a":{"text":"first","label":"שם · א"}}}),
+            "2026-01-01",
+        )?;
         assert!(days(&file).is_empty());
         let mut now = read(&file)?;
         now["last"] = json!({"y":3});

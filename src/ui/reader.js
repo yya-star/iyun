@@ -300,7 +300,7 @@ click("bookmark", () => {
   else prefs.saved.unshift({ q, label });
   markStar();
   save();
-  if (viewing("saved") && sides.right.body.dataset.list === "saved")
+  if (viewing("saved") && sides[sideOf("saved")].body.dataset.list === "saved")
     records("saved");
   notice(has ? "הוסר מהשמורים" : "המקור נשמר");
 });
@@ -380,16 +380,21 @@ async function openRef(t, newTab = false) {
     q: t === current()?.show ? current().q : t,
     context: lookupContext(),
   });
-  if (token !== generation) return;
+  // Tabs that are brought back one after the other are not stopped by typing
+  // in the meantime.
+  if (token !== generation && !restoringSet) return;
   if (v.error) {
     info(v.error, true);
     q.focus();
     q.select();
     if (v.choices?.length) {
       id("options").replaceChildren(
-        ...v.choices
-          .slice(0, 40)
-          .map((t) => button(t, () => openRef(t, newTab), "book")),
+        ...v.choices.slice(0, 40).map((t, i) => {
+          // Books of one name are offered each by its own place. The reader
+          // sees the name, and which of them it is.
+          const twin = /^מקור::#-?\d+#(.*)::\d+$/.exec(t);
+          return button(twin ? twin[1] + " · ספר " + (i + 1) : t, () => openRef(t, newTab), "book");
+        }),
       );
       id("options").hidden = false;
     }
@@ -439,6 +444,7 @@ async function openRef(t, newTab = false) {
       back: from ? [...from.back, { data: from.data, y: top }].slice(-20) : [],
       on: [],
       aside: !!from?.aside,
+      ...(from?.pinned ? { pinned: true } : {}),
     };
     if (target === active) active = -1;
   }
@@ -461,6 +467,8 @@ async function openRef(t, newTab = false) {
   }
   if (!restoringSet && v.focus != null)
     flashLine($("section").children[v.focus]);
+  // What was opened, so that a caller knows that it was.
+  return v;
 }
 function show(i) {
   closeSearchPage();
@@ -636,7 +644,13 @@ function jump(d) {
 click("back", () => jump(-1));
 click("forward", () => jump(1));
 id("needle").maxLength = 70;
-id("needle").oninput = () => renderText(id("needle").value);
+id("needle").oninput = () => {
+  const linked = columnLinks.length,
+    v = current();
+  renderText(id("needle").value);
+  // The marks of the opening words stood on the lines that were drawn anew.
+  if (linked && v?.expanded) drawGlosses(v);
+};
 id("needle").onkeydown = (e) => {
   if (e.key == "Enter") jump(e.shiftKey ? -1 : 1);
 };

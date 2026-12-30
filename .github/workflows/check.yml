@@ -8,7 +8,15 @@ on:
   push:
     branches: [main]
   pull_request:
+  # Run by hand. With the tag of a release that is already published, as v2.2,
+  # that tag is built and the installer, the ZIP and the guide are attached to
+  # the release. The tag itself is never moved.
   workflow_dispatch:
+    inputs:
+      release:
+        description: "The tag of a published release to attach the files to, as v2.2. Empty: only the check."
+        required: false
+        default: ""
 # A newer push stops the run of the one before it on the same branch.
 concurrency:
   group: check-${{ github.ref }}
@@ -17,14 +25,18 @@ jobs:
   windows:
     runs-on: windows-latest
     timeout-minutes: 60
+    permissions:
+      contents: write
     defaults:
       run:
         shell: pwsh
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.release }}
       - name: Rust
         run: |
-          rustup toolchain install stable --profile minimal
+          rustup toolchain install stable --profile minimal --component rustfmt
           rustup default stable
           rustc --version
       - uses: Swatinem/rust-cache@v2
@@ -60,6 +72,18 @@ jobs:
             $env:PATH = "$nsis;$env:PATH"
           }
           makensis /DEXE=target\release\iyun.exe installer.nsi
+      - name: Attach to the release
+        if: ${{ inputs.release != '' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.release }}
+        run: |
+          $v = $env:TAG.TrimStart("v")
+          New-Item -ItemType Directory pack | Out-Null
+          Copy-Item target\release\iyun.exe pack\Iyun.exe
+          Copy-Item "Iyun-$v-Guide-HE.md" pack\
+          Compress-Archive -Path pack\* -DestinationPath "Iyun-$v-Windows-x64.zip"
+          gh release upload $env:TAG "Iyun-$v-Setup.exe" "Iyun-$v-Windows-x64.zip" "Iyun-$v-Guide-HE.md" --clobber --repo $env:GITHUB_REPOSITORY
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() }}
         with:

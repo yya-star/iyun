@@ -182,6 +182,29 @@ let prefs = {
   mikra: null,
   twice: false,
 };
+// What was saved may come from an older version, or from a file that was
+// changed by hand. A value of the wrong kind goes back to that of a fresh
+// profile, so that one bad value does not stop the program from opening.
+const prefsAtFirst = JSON.parse(JSON.stringify(prefs));
+function tidyPrefs() {
+  const plain = (x) => !!x && typeof x === "object" && !Array.isArray(x);
+  for (const [k, first] of Object.entries(prefsAtFirst)) {
+    const v = prefs[k];
+    if (Array.isArray(first) ? !Array.isArray(v) : plain(first) && !plain(v))
+      prefs[k] = JSON.parse(JSON.stringify(first));
+  }
+  for (const k of ["history", "saved", "sets", "paint"])
+    prefs[k] = prefs[k].filter(plain);
+  prefs.history = prefs.history.filter((x) => typeof x.label === "string");
+  if (prefs.last && !(plain(prefs.last) && Array.isArray(prefs.last.tabs))) prefs.last = null;
+  if (prefs.last)
+    prefs.last.tabs = prefs.last.tabs.filter(
+      (t) => plain(t) && typeof t.q === "string" && typeof t.label === "string",
+    );
+  for (const name of ["right", "left"])
+    if (prefs[name] != null && ![...sides.right.list, ...sides.left.list].includes(prefs[name]))
+      prefs[name] = null;
+}
 let connection = {},
   tabs = [],
   active = -1,
@@ -237,9 +260,17 @@ function persist(update = () => ({})) {
     return r;
   });
 }
+let toldProtected = false;
 async function save() {
   const r = await persist();
-  if (r.error) notice(r.error);
+  if (!r.error) return;
+  // While the personal file is protected nothing is saved. This was said when
+  // the program opened, and is said once more, not at every change.
+  if (r.error === storageError) {
+    if (toldProtected) return;
+    toldProtected = true;
+  }
+  notice(r.error);
 }
 const markLabels = {
   source: "כמו במאגר",

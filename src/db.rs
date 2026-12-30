@@ -70,7 +70,18 @@ impl Library {
     }
 
     pub fn open(path: &Path) -> Result<Self> {
-        let c = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+        // A database kept with a write-ahead log gets two files beside it from
+        // whoever opens it, even only to read. Such a one is opened so that
+        // nothing is written in the folder of Otzaria.
+        let mut head = [0u8; 20];
+        let logged = std::fs::File::open(path)
+            .and_then(|mut f| std::io::Read::read_exact(&mut f, &mut head))
+            .is_ok_and(|_| head[18] == 2 || head[19] == 2);
+        let c = if logged {
+            crate::own::peek(path)?
+        } else {
+            Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY)?
+        };
         c.execute_batch("pragma query_only=on; pragma trusted_schema=off;")?;
         let has = |name: &str| {
             c.query_row(
@@ -138,8 +149,7 @@ impl Library {
             tocs: Default::default(),
             tur_titles: titles
                 .iter()
-                .cloned()
-                .filter(|(_, title)| {
+                .filter(|&(_, title)| {
                     let t = norm(title);
                     [
                         "בית ",
@@ -158,6 +168,7 @@ impl Library {
                     .any(|p| t.starts_with(p))
                         || matches!(t.as_str(), "בח" | "בי" | "הבח" | "דמ")
                 })
+                .cloned()
                 .collect(),
             tur_cache: Default::default(),
             combined_tur,
@@ -209,6 +220,13 @@ impl Library {
             let Some(rest) = text.strip_prefix(prefix) else {
                 continue;
             };
+            // The next heading of this kind ends the section, also when its
+            // number is written in a way that is not read here.
+            if let Some(a) = start {
+                if i > a {
+                    return Ok(Some((a, i)));
+                }
+            }
             let Some(n) = rest
                 .split_whitespace()
                 .next()
@@ -216,11 +234,6 @@ impl Library {
             else {
                 continue;
             };
-            if let Some(a) = start {
-                if i > a {
-                    return Ok(Some((a, i)));
-                }
-            }
             let matches = if h.book.kind == 'B' {
                 let mut words = rest.split_whitespace();
                 let d = words.next().unwrap();
@@ -308,8 +321,8 @@ impl Library {
         } else {
             self.bounds(h, id)?
         };
-        let span = if h.book.kind != 'B' && h.b.is_some() {
-            let li = self.exact(id, h.a, h.b.unwrap())?;
+        let span = if let Some(b) = h.b.filter(|_| h.book.kind != 'B') {
+            let li = self.exact(id, h.a, b)?;
             if let (Some(i), Some((lo, hi))) = (li, bounds) {
                 if !(lo..hi).contains(&i) {
                     return Err("סתירה בין האינדקס לתוכן העניינים".into());
@@ -348,7 +361,13 @@ impl Library {
         let mut out = vec![];
         let mut decoder = zstd::bulk::Decompressor::with_dictionary(&self.dict)?;
         let mut total = 0;
+        let mut rows_read = 0;
         while let Some(r) = rows.next()? {
+            // Empty lines count too: what is shown is never a part that looks whole.
+            rows_read += 1;
+            if rows_read > 2000 {
+                return Err("קטע ארוך מדי. נא לציין מקור ממוקד יותר".into());
+            }
             let Some(raw) = r.get::<_, Option<Vec<u8>>>(0)? else {
                 continue;
             };
@@ -880,7 +899,7 @@ impl Library {
             };
             matches.push((score, row.get::<_, i64>(0)?, title));
         }
-        matches.sort_by(|a, b| b.0.cmp(&a.0));
+        matches.sort_by_key(|m| std::cmp::Reverse(m.0));
         let Some((score, id, title)) = matches.first() else {
             return Err(
                 format!("לא נמצאה מהדורה מזוהה של {} בחלק {}", d.names[0], d.section).into(),
@@ -1144,7 +1163,12 @@ impl Library {
                 for e in g["entries"].as_array().into_iter().flatten() {
                     if let Some(i) = e["id"].as_i64().filter(|n| base_ids.contains(n)) {
                         linked.insert(i);
-                        for key in e["src"].as_array().into_iter().flatten().filter_map(Value::as_i64) {
+                        for key in e["src"]
+                            .as_array()
+                            .into_iter()
+                            .flatten()
+                            .filter_map(Value::as_i64)
+                        {
                             per_item.entry(key).or_default().push(i);
                         }
                     }
@@ -1253,7 +1277,7 @@ impl Library {
                     id,
                     &self.books,
                     self.toc,
-                    &norm(&title),
+                    &norm(title),
                     split.then_some(b.title.as_str()),
                 )?;
                 self.tur_cache.borrow_mut().insert(key.clone(), map);
@@ -1329,11 +1353,16 @@ impl Library {
             .filter_map(Value::as_i64)
             .collect::<std::collections::BTreeSet<_>>();
         let mut items = self.texts(bid, &keys)?;
-        let links: HashMap<_, _> = entries.iter()
-            .filter_map(|entry| Some((entry["id"].as_i64()?, &entry["src"]))).collect();
+        let links: HashMap<_, _> = entries
+            .iter()
+            .filter_map(|entry| Some((entry["id"].as_i64()?, &entry["src"])))
+            .collect();
         for item in items["items"].as_array_mut().into_iter().flatten() {
-            item["src"] = item["id"].as_i64()
-                .and_then(|key| links.get(&key).copied()).cloned().unwrap_or_else(|| json!([]));
+            item["src"] = item["id"]
+                .as_i64()
+                .and_then(|key| links.get(&key).copied())
+                .cloned()
+                .unwrap_or_else(|| json!([]));
         }
         if items["items"].as_array().unwrap().is_empty() {
             return Err("אין תוכן לפירוש המבוקש".into());

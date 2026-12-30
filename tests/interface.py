@@ -119,6 +119,9 @@ def checks(tmp,scenario,page_file,ipc):
   page.click('#openBook + .tree .treeRows button');page.wait_for_selector('article h2:has-text("שולחן")')
   page.set_viewport_size({'width':550,'height':475});assert page.evaluate('document.documentElement.scrollWidth<=innerWidth')
   page.click('#settings');page.click('#panel button:has-text("איפוס")');page.click('#close')
+  # The reset brings back the classic dress of a new profile. The checks that follow were written for the other one.
+  assert page.evaluate('prefs.shell')=='classic'
+  page.evaluate("chooseShell('iyun');prefs.rails=false;prefs.right=null;restoreSides();save()")
   assert page.evaluate('Object.keys(prefs.notes).length')>0
   page.evaluate("document.querySelector('section').style.minHeight='2400px';scrollTo(0,1500)")
   page.keyboard.press('F8');page.keyboard.press('Control+l')

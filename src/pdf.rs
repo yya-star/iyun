@@ -33,13 +33,25 @@ struct Glyph {
 #[derive(Default)]
 struct Glyphs(Vec<Glyph>);
 impl OutputDev for Glyphs {
-    fn begin_page(&mut self, _: u32, _: &MediaBox, _: Option<(f64, f64, f64, f64)>) -> std::result::Result<(), OutputError> {
+    fn begin_page(
+        &mut self,
+        _: u32,
+        _: &MediaBox,
+        _: Option<(f64, f64, f64, f64)>,
+    ) -> std::result::Result<(), OutputError> {
         Ok(())
     }
     fn end_page(&mut self) -> std::result::Result<(), OutputError> {
         Ok(())
     }
-    fn output_character(&mut self, trm: &Transform, width: f64, _: f64, font_size: f64, ch: &str) -> std::result::Result<(), OutputError> {
+    fn output_character(
+        &mut self,
+        trm: &Transform,
+        width: f64,
+        _: f64,
+        font_size: f64,
+        ch: &str,
+    ) -> std::result::Result<(), OutputError> {
         let text: String = ch
             .chars()
             .filter(|c| !is_mark(*c) && *c != '\0' && *c != '\u{FFFD}')
@@ -48,8 +60,18 @@ impl OutputDev for Glyphs {
             return Ok(());
         }
         let size = font_size * (trm.m11 * trm.m22 - trm.m12 * trm.m21).abs().sqrt();
-        let size = if size.is_finite() && size > 0.01 { size } else { 1.0 };
-        self.0.push(Glyph { x: trm.m31, y: trm.m32, width: width * size, size, text });
+        let size = if size.is_finite() && size > 0.01 {
+            size
+        } else {
+            1.0
+        };
+        self.0.push(Glyph {
+            x: trm.m31,
+            y: trm.m32,
+            width: width * size,
+            size,
+            text,
+        });
         Ok(())
     }
     fn begin_word(&mut self) -> std::result::Result<(), OutputError> {
@@ -65,7 +87,8 @@ impl OutputDev for Glyphs {
 
 /// Vowels and cantillation, but not maqaf, paseq, sof pasuq or nun hafukha.
 fn is_mark(c: char) -> bool {
-    ('\u{0591}'..='\u{05C7}').contains(&c) && !matches!(c, '\u{05BE}' | '\u{05C0}' | '\u{05C3}' | '\u{05C6}')
+    ('\u{0591}'..='\u{05C7}').contains(&c)
+        && !matches!(c, '\u{05BE}' | '\u{05C0}' | '\u{05C3}' | '\u{05C6}')
 }
 fn is_hebrew(c: char) -> bool {
     ('\u{05D0}'..='\u{05EA}').contains(&c) || ('\u{FB1D}'..='\u{FB4F}').contains(&c)
@@ -117,7 +140,9 @@ fn to_reading_order(line: &str) -> String {
             let mut j = i + 1;
             while j < back.len()
                 && (latin(back[j])
-                    || (matches!(back[j], '.' | ',' | ':' | '-' | '/') && j + 1 < back.len() && latin(back[j + 1])))
+                    || (matches!(back[j], '.' | ',' | ':' | '-' | '/')
+                        && j + 1 < back.len()
+                        && latin(back[j + 1])))
             {
                 j += 1
             }
@@ -280,7 +305,12 @@ mod tests {
     }
     #[test]
     fn broken_files_are_errors() {
-        for bytes in [&b""[..], b"%PDF-1.4\n", b"not a pdf at all", b"%PDF-1.7\n1 0 obj << /Type /Catalog"] {
+        for bytes in [
+            &b""[..],
+            b"%PDF-1.4\n",
+            b"not a pdf at all",
+            b"%PDF-1.7\n1 0 obj << /Type /Catalog",
+        ] {
             assert!(pages(bytes).is_err() || pages(bytes).unwrap().is_empty());
         }
     }

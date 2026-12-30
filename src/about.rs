@@ -2,7 +2,6 @@
 // the lines next to a result, a heading by its words, and the weekly portion.
 use crate::db::{Library, Result};
 use crate::parser::norm;
-use crate::shelf::Place;
 use serde_json::{json, Value};
 use std::collections::HashMap;
 
@@ -32,7 +31,7 @@ impl Library {
             .collect::<rusqlite::Result<Vec<i64>>>()?;
         let mut v = self.texts(bid, &ids)?;
         v["title"] = json!(self.title(bid));
-        v["q"] = json!(Place::key(self.title(bid).unwrap_or_default(), line));
+        v["q"] = json!(self.key(bid, self.title(bid).unwrap_or_default(), line));
         Ok(v)
     }
     /// The way to a line: the shelves, the book and the headings above it.
@@ -42,7 +41,9 @@ impl Library {
         let mut cats = vec![];
         let mut up: Option<i64> =
             self.c
-                .query_row("select categoryId from book where id=?", [bid], |r| r.get(0))?;
+                .query_row("select categoryId from book where id=?", [bid], |r| {
+                    r.get(0)
+                })?;
         // The depth is bounded in case the shelves lead round in a circle.
         while let Some(id) = up.filter(|_| cats.len() < 20) {
             let (name, parent): (String, Option<i64>) = self.c.query_row(
@@ -57,7 +58,12 @@ impl Library {
         let mut heads = vec![];
         for e in self.headings_over(bid, line)? {
             if norm(e.text()) != norm(title) && !e.text().trim().is_empty() {
-                heads.push(json!([e.id(), e.text(), Place::key(title, e.idx), above]));
+                heads.push(json!([
+                    e.id(),
+                    e.text(),
+                    self.key(bid, title, e.idx),
+                    above
+                ]));
             }
             // Headings directly under the title are listed without a parent.
             above = (norm(e.text()) != norm(title)).then_some(e.id());
@@ -111,7 +117,11 @@ impl Library {
              join line l on l.id=e.lineId where s.bookId=? order by l.lineIndex",
         ) {
             let list = st.query_map([bid], |r| {
-                Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?, r.get::<_, String>(2)?))
+                Ok((
+                    r.get::<_, i64>(0)?,
+                    r.get::<_, String>(1)?,
+                    r.get::<_, String>(2)?,
+                ))
             })?;
             for r in list {
                 let (line, text, kind) = r?;
@@ -126,7 +136,7 @@ impl Library {
         let rows = rows
             .iter()
             .take(200)
-            .map(|(line, text, over)| json!([text, over, Place::key(title, *line)]))
+            .map(|(line, text, over)| json!([text, over, self.key(bid, title, *line)]))
             .collect::<Vec<_>>();
         Ok(json!({"rows":rows,"more":more}))
     }
@@ -158,7 +168,11 @@ impl Library {
              from book_author b join author a on a.id=b.authorId where b.bookId=? order by a.name",
         ) {
             for r in st.query_map([bid], |r| {
-                Ok(json!([r.get::<_, i64>(0)?, r.get::<_, String>(1)?, r.get::<_, i64>(2)?]))
+                Ok(json!([
+                    r.get::<_, i64>(0)?,
+                    r.get::<_, String>(1)?,
+                    r.get::<_, i64>(2)?
+                ]))
             })? {
                 authors.push(r?)
             }
@@ -166,7 +180,9 @@ impl Library {
         let age = self.names_of("select g.name from book_generation b join generation g on g.id=b.generationId where b.bookId=?", bid);
         let place = self.names_of("select p.name from book_pub_place b join pub_place p on p.id=b.pubPlaceId where b.bookId=?", bid);
         let date = self.names_of("select p.date from book_pub_date b join pub_date p on p.id=b.pubDateId where b.bookId=?", bid);
-        Ok(json!({"title":title,"text":text,"authors":authors,"age":age,"place":place,"date":date,"credit":self.credit(bid).0}))
+        Ok(
+            json!({"title":title,"text":text,"authors":authors,"age":age,"place":place,"date":date,"credit":self.credit(bid).0}),
+        )
     }
     /// The books of one author, in the order of their names.
     pub fn author(&self, id: i64) -> Result<Value> {
@@ -177,7 +193,9 @@ impl Library {
             "select k.id,k.title from book_author b join book k on k.id=b.bookId where b.authorId=? order by k.title",
         )?;
         let books = st
-            .query_map([id], |r| Ok(json!([r.get::<_, i64>(0)?, r.get::<_, String>(1)?])))?
+            .query_map([id], |r| {
+                Ok(json!([r.get::<_, i64>(0)?, r.get::<_, String>(1)?]))
+            })?
             .collect::<rusqlite::Result<Vec<_>>>()?;
         Ok(json!({"id":id,"name":name,"books":books}))
     }
@@ -195,7 +213,11 @@ impl Library {
         };
         let mut out = vec![];
         for r in st.query_map([], |r| {
-            Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?, r.get::<_, i64>(2)?))
+            Ok((
+                r.get::<_, i64>(0)?,
+                r.get::<_, String>(1)?,
+                r.get::<_, i64>(2)?,
+            ))
         })? {
             let (id, name, n) = r?;
             let plain = bare(&name);
@@ -225,7 +247,9 @@ impl Library {
              where b.title in ('בראשית','שמות','ויקרא','במדבר','דברים') and s.key='Parasha' and e.level=0 and t.text=?",
         ).map_err(|_| missing)?;
         let (bid, title, entry, start): (i64, String, i64, i64) = st
-            .query_row([portion], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))
+            .query_row([portion], |r| {
+                Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?))
+            })
             .map_err(|_| missing)?;
         // All the beginnings of this book, of portions and of their parts.
         let mut st = self.c.prepare(
@@ -234,7 +258,11 @@ impl Library {
         )?;
         let marks = st
             .query_map([bid], |r| {
-                Ok((r.get::<_, i64>(0)?, r.get::<_, i64>(1)?, r.get::<_, i64>(2)?))
+                Ok((
+                    r.get::<_, i64>(0)?,
+                    r.get::<_, i64>(1)?,
+                    r.get::<_, i64>(2)?,
+                ))
             })?
             .collect::<rusqlite::Result<Vec<_>>>()?;
         let end = marks
@@ -256,10 +284,7 @@ impl Library {
         if parts.is_empty() || which == 0 || which > parts.len() {
             return Err(missing.into());
         }
-        let (lo, hi) = (
-            parts[which - 1],
-            parts.get(which).copied().unwrap_or(end),
-        );
+        let (lo, hi) = (parts[which - 1], parts.get(which).copied().unwrap_or(end));
         let (mut ids, mut marks) = (vec![], vec![]);
         let text = self.read_span(bid, lo, hi, &mut ids, &mut marks)?;
         let onkelos = format!("תרגום אונקלוס על {title}");
@@ -282,6 +307,8 @@ impl Library {
             let targum = other.get(&format!("תרגום אונקלוס על {href}"));
             verses.push(json!({"id":id,"ref":href,"text":line,"targum":targum}));
         }
-        Ok(json!({"title":title,"bid":bid,"parts":parts.len(),"q":Place::key(&title,lo),"verses":verses}))
+        Ok(
+            json!({"title":title,"bid":bid,"parts":parts.len(),"q":self.key(bid,&title,lo),"verses":verses}),
+        )
     }
 }

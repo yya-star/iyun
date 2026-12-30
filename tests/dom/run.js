@@ -96,6 +96,115 @@ test("a note is written and kept", async (p) => {
   ok(p.$("#note.marked"), "the pencil shows that there is a note");
 });
 
+const noteField = (p) => p.$(".noteForm textarea");
+const typeNote = (p, text) => {
+  noteField(p).value = text;
+  noteField(p).dispatchEvent(new p.w.Event("input", { bubbles: true }));
+};
+const noteButton = (p, label) => p.$$(".noteForm .row button").find((b) => b.textContent === label);
+
+test("a note that was left with Escape is not saved over the note, and is not lost", async (p) => {
+  await p.openRef("יוד קי ג-ה");
+  p.key("m", { ctrlKey: true });
+  await p.settle();
+  typeNote(p, "ההערה כפי שנשמרה");
+  p.click(".noteForm .primary");
+  await p.settle();
+  p.key("m", { ctrlKey: true });
+  await p.settle();
+  typeNote(p, "ההערה כפי שנשמרה ותוספת שנעזבה");
+  p.eval("dialog.close()");
+  await p.settle();
+  p.eval("editNote(current().ids[1])");
+  await p.settle();
+  ok(noteField(p) && noteField(p).value === "", "the form of another note is open");
+  const texts = p.eval("JSON.stringify(Object.values(prefs.notes).map(n=>n.text))");
+  eq(texts, JSON.stringify(["ההערה כפי שנשמרה"]), "the saved note is as it was");
+  const drafts = p.eval("JSON.stringify(Object.values(prefs.noteDrafts).map(d=>d.text))");
+  eq(drafts, JSON.stringify(["ההערה כפי שנשמרה ותוספת שנעזבה"]), "what was written waits as a draft");
+  p.eval("draft=null;dialog.close();allNotes()");
+  await p.settle();
+  ok(p.$(".noteDraft"), "and the list of notes shows the draft");
+});
+
+test("cancelling what was written, and saving an emptied note, ask first", async (p) => {
+  await p.openRef("יוד קי ג-ה");
+  let asked = 0,
+    answer = false;
+  p.w.confirm = () => (asked++, answer);
+  p.key("m", { ctrlKey: true });
+  await p.settle();
+  typeNote(p, "חידוש ארוך שלא כדאי לאבד");
+  p.click(noteButton(p, "ביטול"));
+  await p.settle();
+  eq(asked, 1, "cancel asked");
+  ok(noteField(p) && noteField(p).value === "חידוש ארוך שלא כדאי לאבד", "the text is still there after a no");
+  p.click(".noteForm .primary");
+  await p.settle();
+  p.key("m", { ctrlKey: true });
+  await p.settle();
+  typeNote(p, "");
+  p.click(".noteForm .primary");
+  await p.settle();
+  eq(asked, 2, "saving an empty note asked");
+  eq(p.eval("Object.keys(prefs.notes).length"), 1, "the note is still there after a no");
+  answer = true;
+  p.click(".noteForm .primary");
+  await p.settle();
+  eq(p.eval("Object.keys(prefs.notes).length"), 0, "and it is deleted after a yes");
+});
+
+test("a note being written when the window closes waits as a draft, with or without the writing page", async (p) => {
+  await p.openRef("יוד קי ג-ה");
+  p.eval("prefs.noteRoom=false");
+  p.key("m", { ctrlKey: true });
+  await p.settle();
+  typeNote(p, "נכתב רגע לפני הסגירה");
+  await p.eval("finishReading()");
+  await p.settle();
+  const drafts = p.eval("JSON.stringify(Object.values(prefs.noteDrafts).map(d=>d.text))");
+  eq(drafts, JSON.stringify(["נכתב רגע לפני הסגירה"]), "the draft was kept");
+  p.eval("draft=null;dialog.close()");
+  p.key("m", { ctrlKey: true });
+  await p.settle();
+  eq(noteField(p).value, "נכתב רגע לפני הסגירה", "and it comes back with its note");
+});
+
+test("a draft that is cancelled while it is being kept does not come back", async (p) => {
+  await p.openRef("יוד קי ג-ה");
+  p.w.confirm = () => true;
+  p.key("m", { ctrlKey: true });
+  await p.settle();
+  typeNote(p, "טיוטה שבוטלה");
+  p.eval("keepDraft(draft)");
+  p.click(noteButton(p, "ביטול"));
+  await p.settle();
+  eq(p.eval("Object.keys(prefs.noteDrafts || {}).length"), 0, "no draft is left");
+});
+
+test("a backup that is restored twice adds nothing the second time, and keeps the place of a note", async (p) => {
+  await p.openRef("יוד קי ג-ה");
+  const sep = "\n———\n";
+  p.eval(`prefs.notes = { k: { q: "יוד קי ג", label: "מקום", text: "ג", bid: 1, lid: 1, snip: "שורת", words: "שורת בדיקה", first: "שורת", from: 0, to: 2 } }`);
+  const backup = { iyun: 1, notes: { k: { q: "יוד קי ג", label: "מקום", text: "ב" + sep + "א" }, line: { q: "יוד קי ג", label: "שורה", text: "חדשה", bid: 1, lid: 2, snip: "שורת" } } };
+  p.w.backup = backup;
+  await p.eval("mergeBackup(backup)");
+  await p.settle();
+  eq(p.eval("prefs.notes.k.text"), ["ג", "ב", "א"].join(sep), "the texts are joined");
+  await p.eval("mergeBackup(backup)");
+  await p.settle();
+  eq(p.eval("prefs.notes.k.text"), ["ג", "ב", "א"].join(sep), "a second restore adds nothing");
+  eq(p.eval("JSON.stringify([prefs.notes.k.bid, prefs.notes.k.words, prefs.notes.k.from, prefs.notes.k.to])"), JSON.stringify([1, "שורת בדיקה", 0, 2]), "the note here keeps its words and its book");
+  eq(p.eval("prefs.notes.line.bid"), 1, "a note on a line comes with its book");
+});
+
+test("a note goes to print as it was written: vowels and paragraphs", async (p) => {
+  await p.openRef("יוד קי ג-ה");
+  p.eval(`prefs.notes[current().label] = { q: current().q, label: current().label, text: "קֻשְׁיָא\\nתירוץ" }; prefs.marks = "plain"`);
+  const texts = await p.eval(`pageItems(current(), { note: true, groups: [] }).then((r) => JSON.stringify(r.items.map((i) => i.text)))`);
+  ok(JSON.parse(texts).includes("קֻשְׁיָא") && JSON.parse(texts).includes("תירוץ"), "two paragraphs with their vowels: " + texts);
+});
+
 test("writing a long note: place, count, a kept draft, the wide page", async (p) => {
   await p.openRef("יוד קי ג-ה");
   p.key("m", { ctrlKey: true });
@@ -343,6 +452,66 @@ test("a second reference opens in a new tab with Ctrl+Enter", async (p) => {
   ok(p.$("article h2").textContent.includes("בבא קמא"), "the new tab shows the Gemara");
 });
 
+const twoTabs = async (p) => {
+  await p.openRef("יוד קי ג-ה");
+  p.eval('openRef("בק כג:", true)');
+  await p.settle();
+  eq(p.eval("tabs.length"), 2, "two tabs are open");
+};
+
+test("a pinned tab stays pinned when it moves to the source beside it", async (p) => {
+  await p.openRef("יוד קי ג-ה");
+  p.eval("pinTab(0)");
+  // The sample library has the whole siman, not the seif after these.
+  const beside = p.eval("current().parent");
+  ok(beside, "the sample source has a source beside it");
+  const before = p.eval("current().label");
+  p.eval("openRef(" + JSON.stringify(beside) + ")");
+  await p.settle();
+  ok(p.eval("current().label") !== before, "the tab moved");
+  eq(p.eval("tabs.length"), 1, "in the same tab");
+  ok(p.eval("tabs[0].pinned === true"), "and it is still pinned");
+});
+
+test("a pinned tab whose source does not open stays, and no other tab is pinned for it", async (p) => {
+  p.eval('bringPinned([{ label: "ספר שאיננו", q: "ספר שאיננו במאגר כלל א" }])');
+  p.eval('openRef("בק כג:", true)');
+  await p.settle();
+  eq(p.eval("tabs.length"), 2, "the pinned one and another");
+  p.eval("show(0)");
+  await p.settle();
+  eq(p.eval("tabs.length"), 2, "both tabs are still there");
+  ok(p.eval("tabs[0].pinned && !!tabs[0].stub"), "the pinned one waits as it was");
+  ok(p.eval("!tabs[1].pinned"), "the other tab was not pinned");
+});
+
+test("typing while the tabs of last time come back does not lose one of them", async (p) => {
+  await twoTabs(p);
+  p.eval("window.kept = { tabs: openTabs(), at: 0 }; window.back = openSet(window.kept)");
+  // The reader starts to type at once, as the field invites.
+  p.type("#q", "ב");
+  await p.wait(5);
+  p.type("#q", "בר");
+  await p.eval("window.back");
+  await p.settle();
+  eq(p.eval("tabs.length"), 2, "both tabs came back");
+});
+
+test("stepping past the end and leaving the tab does not choose a line in another tab", async (p) => {
+  await twoTabs(p);
+  p.eval("show(0)");
+  await p.settle();
+  ok(p.eval("!!current().next"), "the source has a next one");
+  p.eval("chooseLine(current(), current().ids.length - 1)");
+  await p.settle();
+  p.eval("document.activeElement?.blur?.()");
+  p.key("ArrowDown");
+  p.key("ArrowDown");
+  p.eval("show(1)");
+  await p.settle();
+  ok(p.eval("tabs[1].data.line == null"), "no line was chosen in the tab that was entered");
+});
+
 test("the word search without an index says what is missing", async (p) => {
   p.key("f", { ctrlKey: true, shiftKey: true });
   await p.settle();
@@ -588,6 +757,20 @@ test("two columns: opening words stand out and are marked in the source", async 
   ok(!p.$("#glosses .opening") && !p.eval("columnLinks.length"), "the usual way again, nothing marked");
 }, { sql: commented });
 
+test("finding in the passage keeps the marks of the opening words in the source", async (p) => {
+  await p.openRef("יוד קי ג-ה");
+  p.eval("setOption(OPTIONS.find(o=>o.key==='columns'),true)");
+  await p.settle();
+  p.eval("current().which='all';drawGlosses(current())");
+  await p.settle();
+  ok(p.eval("columnLinks.length") > 0, "the opening words are marked in the source");
+  p.click("#find");
+  p.type("#needle", "בדיקה");
+  await p.settle();
+  ok(p.$$("section mark").length > 0, "the word is found");
+  ok(p.eval("columnLinks.length > 0 && columnLinks.every(l => l.p.isConnected)"), "and the marks stand on the lines that are shown");
+}, { sql: commented });
+
 // The opening words have two switches of their own, in the usual view too.
 test("the opening words: emphasis and marking, each by its own switch", async (p) => {
   await p.openRef("יוד קי ג-ה");
@@ -730,6 +913,21 @@ test("the choice of commentators sets where each one stands", async (p) => {
   ok(p.$("#belowSource .belowGroup"), "and the commentator stands under the source");
 });
 
+test("commentators are not moved while only some of them are listed", async (p) => {
+  await p.openRef("יוד קי ג-ה");
+  p.key("F7");
+  await p.settle();
+  p.click("#choose");
+  await p.settle();
+  const arrows = () => p.$$("#panel button").filter((b) => "↑↓".includes(b.textContent));
+  ok(arrows().some((b) => !b.disabled), "with all of them listed they move");
+  const filter = p.$('#panel input[placeholder^="סינון"]');
+  filter.value = "פירוש ב";
+  filter.dispatchEvent(new p.w.Event("input", { bubbles: true }));
+  await p.settle();
+  ok(arrows().length && arrows().every((b) => b.disabled), "with a filter the arrows are put out");
+});
+
 // Every command that the list of all commands (Ctrl+K) offers runs without an
 // error, with a source open, with the side strips (as most people have them)
 // and without them. A command may open a dialog or a pane; it is closed again
@@ -831,6 +1029,158 @@ test("the side strips: a pane moves to the other side and changes its place", as
   ok(strip("railL").includes("notes") && strip("railR")[0] === "books", "the reset puts them back");
   ok(p.eval("openView('right')") !== "notes", "and the pane that moved is closed");
 });
+test("a pane that moved to the other strip opens, closes and takes the keyboard there", async (p) => {
+  p.eval('settings("tools")');
+  await p.settle();
+  const where = p.$$("#panel .barEditor")[1].querySelector('[data-item="books"] select.railPlace');
+  where.value = "left";
+  where.dispatchEvent(new p.w.Event("change"));
+  await p.settle();
+  p.eval("dialog.open&&dialog.close();prefs.rails=true;innerWidth=1300;apply();placeSides()");
+  eq(p.eval('sideOf("books")'), "left", "the tree of books stands at the left");
+  p.eval("toggleTree(true)");
+  await p.settle();
+  eq(p.eval("openView('left')"), "books", "it opens there");
+  ok(p.eval('viewing("books")'), "and is known to be open");
+  p.eval("toggleTree()");
+  await p.settle();
+  ok(!p.eval('viewing("books")'), "the same button closes it");
+}, { rails: true });
+
+test("Ctrl+Shift with an arrow chooses words in a field, and does not move the tab", async (p) => {
+  await twoTabs(p);
+  const order = () => p.eval("tabs.map(t=>t.data.label).join('|')"),
+    before = order();
+  p.key("m", { ctrlKey: true });
+  await p.settle();
+  const press = (target, key = "ArrowLeft") => {
+    const e = new p.w.KeyboardEvent("keydown", { key, code: key, ctrlKey: true, shiftKey: true, bubbles: true, cancelable: true });
+    target.dispatchEvent(e);
+    return e.defaultPrevented;
+  };
+  ok(!press(p.$(".noteForm textarea")), "the key is left to the note being written");
+  p.eval("draft=null;dialog.close()");
+  ok(!press(p.$("#q")), "and to the field of the source");
+  eq(order(), before, "the tabs stand as they stood");
+  ok(press(p.d.body, "ArrowRight"), "outside a field it moves the tab");
+  ok(order() !== before, "and the tab moved");
+});
+
+test("the commentaries button of the top bar works at the last passage, and the menus name no key that does something else", async (p) => {
+  await p.openRef("יוד קי ג-ה");
+  p.eval("id('next').disabled = true; drawBar()");
+  const comments = p.$('#bar [data-bar="comments"]');
+  ok(comments && !comments.disabled, "the button is not put out with the next source");
+  const script = p.$$("script").map((s) => s.textContent).join("\n");
+  ok(!/"הדגשות",[^\n]*Ctrl\+H/.test(script), "the list of highlights is not shown with the key that paints");
+});
+
+test("a commentator under the source has one heading for all its comments", async (p) => {
+  await p.openRef("יוד קי ג-ה");
+  p.key("F7");
+  await p.settle();
+  const many = p.eval("current().groups.find(g=>g.entries.length>1)?.title");
+  ok(many, "a commentator of the sample has two comments here");
+  p.eval(`chooseTab(current(), current().groups.find(g=>g.title===${JSON.stringify(many)}))`);
+  await p.settle();
+  p.eval(`layout(current()).below=[${JSON.stringify(many)}];drawGlosses(current())`);
+  await p.settle();
+  ok(p.$$("#belowSource .gloss").length > 1, "its comments are under the source: " + p.$$("#belowSource .gloss").length);
+  eq(p.$$("#belowSource .belowGroup").length, 1, "in one group");
+  eq(p.$$("#belowSource h4").length, 1, "with one heading");
+});
+
+test("a branch of the library that could not be read is read again when opened again", async (p) => {
+  let fail = true,
+    asked = 0;
+  p.w.fillNow = async () => {
+    asked++;
+    return fail ? Object.assign([p.eval('node("small","תקלה")')], { failed: true }) : [p.eval('node("p","נקרא")')];
+  };
+  const d = p.eval('window.branch = lazyBranch("ענף", fillNow)');
+  p.d.body.append(d);
+  await d.load();
+  ok(d.textContent.includes("תקלה"), "the reason is shown");
+  fail = false;
+  d.dispatchEvent(new p.w.Event("toggle"));
+  await d.load();
+  eq(asked, 2, "it was read a second time");
+  ok(d.textContent.includes("נקרא") && !d.textContent.includes("תקלה"), "and shows what was read: " + d.textContent);
+});
+
+test("saved settings with values of the wrong kind do not stop the program from opening", async (p) => {
+  eq(p.eval("JSON.stringify([prefs.history, prefs.last && prefs.last.tabs, prefs.layouts])"), JSON.stringify([[], [], {}]), "the bad values went back to those of a fresh profile");
+  await p.openRef("יוד קי ג-ה");
+  ok(p.$$("section p").length === 3, "and a source opens");
+}, { prefs: { history: [null], last: { tabs: [null], at: 0 }, left: "a pane that is no more", layouts: null, saved: [7], keep: true } });
+
+test("while the personal file is protected, the reason is said once and not at every change", async (p) => {
+  await p.openRef("יוד קי ג-ה");
+  p.eval("window.said = 0; const say = notice; notice = (s) => { said++; say(s); }; storageError = 'הקובץ מוגן'");
+  await p.eval("save().then(save).then(save)");
+  p.eval("tabs[active].y = 77; flushSession()");
+  await p.settle();
+  eq(p.eval("said"), 1, "said once");
+});
+
+test("the reset of the settings goes back to what a new profile has", async (p) => {
+  const now = () => p.eval("JSON.stringify([prefs.shell, prefs.theme, prefs.font])"),
+    fresh = now();
+  p.eval('chooseShell("iyun"); prefs.theme = "dark"; prefs.font = "Frank Ruhl Libre"; apply()');
+  ok(now() !== fresh, "the look was changed");
+  p.eval('resetOptions("look"); resetOptions("text")');
+  await p.settle();
+  eq(now(), fresh, "the reset brings back the dress, the colours and the font of a new profile");
+});
+
+test("the keys of the browser that reload the page are stopped, and the date follows a new day", async (p) => {
+  const press = (key, mods = {}) => {
+    const e = new p.w.KeyboardEvent("keydown", { key, code: mods.code || key, bubbles: true, cancelable: true, ...mods });
+    p.d.body.dispatchEvent(e);
+    return e.defaultPrevented;
+  };
+  ok(press("F5"), "F5 does not reload");
+  ok(press("r", { code: "KeyR", ctrlKey: true }), "nor does Ctrl+R");
+  ok(press("p", { code: "KeyP", ctrlKey: true }), "Ctrl+P with no source does not print an empty page");
+  p.eval("window.drawn = 0; const draw = drawToday; drawToday = () => { drawn++; draw(); }");
+  ok(!p.eval("newDay(new Date())"), "the same day changes nothing");
+  ok(p.eval("newDay(new Date(Date.now() + 864e5))"), "a new day is noticed");
+  eq(p.eval("drawn"), 1, "and the date of the home page is drawn again");
+});
+
+test("two books of one name are offered apart, and each one opens", async (p) => {
+  await p.openRef("ספר כפול");
+  const offered = () => p.$$("#options button");
+  eq(offered().length, 2, "two books are offered");
+  const names = offered().map((b) => b.textContent);
+  ok(names[0] !== names[1] && names.every((n) => n.startsWith("ספר כפול") && !n.includes("::")), "by the name and which of them: " + names);
+  const texts = [];
+  for (const i of [0, 1]) {
+    p.click(offered()[i]);
+    await p.settle();
+    texts.push(p.$("section").textContent.trim());
+    p.eval("tabs = []; active = -1; show(-1)");
+    await p.openRef("ספר כפול");
+  }
+  eq(texts.sort().join("|"), "של הראשון|של השני", "each choice opens its own book");
+}, { sql: "insert into book values(40,'ספר כפול'),(41,'ספר כפול');insert into line values(400,40,1,null,'של הראשון'),(401,41,1,null,'של השני');" });
+
+test("a scroll does not write the personal file at once, and leaving the window does", async (p) => {
+  await p.openRef("יוד קי ג-ה");
+  p.eval("flushSession()");
+  await p.settle();
+  p.eval("window.saves = 0; const ask = call; call = (op, m) => { if (op === 'save') saves++; return ask(op, m); }");
+  p.eval("Object.defineProperty(window, 'scrollY', { value: 500, configurable: true })");
+  p.w.dispatchEvent(new p.w.Event("scroll"));
+  await p.wait(700);
+  await p.settle();
+  eq(p.eval("saves"), 0, "nothing was written while reading on");
+  p.w.dispatchEvent(new p.w.Event("blur"));
+  await p.settle();
+  eq(p.eval("saves"), 1, "the place is kept when the window is left");
+  eq(p.eval("prefs.last.tabs[0].y"), 500, "with where the reading stood");
+});
+
 test("the legend in a side strip follows a source opened again", async (p) => {
   await p.openRef("יוד קי ג-ה");
   p.key("F7");
@@ -942,6 +1292,14 @@ function withFiles(files, sql) {
   if (Object.keys(files).length) ownFolder(tmp, files);
   return tmp;
 }
+/** A profile with settings saved in it before the program opens. */
+function withPrefs(tmp, prefs) {
+  const fs = require("fs"),
+    path = require("path");
+  fs.mkdirSync(path.join(tmp, "Iyun"), { recursive: true });
+  fs.writeFileSync(path.join(tmp, "Iyun", "preferences.json"), JSON.stringify(prefs));
+  return tmp;
+}
 
 (async () => {
   const only = process.argv[2];
@@ -952,7 +1310,9 @@ function withFiles(files, sql) {
     ran++;
     let p;
     try {
-      p = await open(t.options.files || t.options.sql ? { ...t.options, tmp: withFiles(t.options.files || {}, t.options.sql) } : t.options);
+      const made = t.options.files || t.options.sql || t.options.prefs ? withFiles(t.options.files || {}, t.options.sql) : null;
+      if (t.options.prefs) withPrefs(made, t.options.prefs);
+      p = await open(made ? { ...t.options, tmp: made } : t.options);
       await t.fn(p);
       await p.settle();
       if (p.errors.length) throw new Error("the page threw:\n" + p.errors.join("\n"));

@@ -71,6 +71,9 @@ pub struct Shelf {
     pub titles: Vec<(i64, String, String)>,
     pub(crate) names: HashMap<String, Vec<i64>>,
     by_id: HashMap<i64, String>,
+    /// Books whose name another book has too. A place in one of them is told
+    /// by the number of the book and not by its name alone.
+    twins: std::collections::HashSet<i64>,
     /// Books whose owners allowed them inside Otzaria only.
     reserved: BTreeSet<i64>,
 }
@@ -106,6 +109,17 @@ pub struct Place {
 impl Place {
     pub fn key(title: &str, line: i64) -> String {
         format!("{PLACE}{title}::{line}")
+    }
+    /// What a key holds after its prefix: the number of the book when it was
+    /// written there, the name of the book, and the line.
+    pub fn parts(rest: &str) -> Option<(Option<i64>, &str, &str)> {
+        let (head, line) = rest.rsplit_once("::")?;
+        let numbered = head.strip_prefix('#').and_then(|r| {
+            let (id, title) = r.split_once('#')?;
+            Some((Some(id.parse().ok()?), title))
+        });
+        let (id, title) = numbered.unwrap_or((None, head));
+        Some((id, title, line))
     }
 }
 fn simple(s: &str) -> String {
@@ -210,6 +224,12 @@ impl Library {
             }
         }
         shelf.by_id = titles.iter().cloned().collect();
+        let mut first: HashMap<&str, i64> = HashMap::new();
+        for (id, title) in titles {
+            if let Some(other) = first.insert(title.as_str(), *id) {
+                shelf.twins.extend([other, *id]);
+            }
+        }
         self.shelf = shelf;
     }
     pub fn title(&self, id: i64) -> Option<&str> {
@@ -488,17 +508,31 @@ impl Library {
         };
         self.section(bid, toc[k].idx).map(Some)
     }
+    /// The key of a line of a book. The name of the book is enough, as it
+    /// always was, unless another book has the same name.
+    pub(crate) fn key(&self, bid: i64, title: &str, line: i64) -> String {
+        if self.shelf.twins.contains(&bid) {
+            format!("{PLACE}#{bid}#{title}::{line}")
+        } else {
+            Place::key(title, line)
+        }
+    }
     /// Find a place in any book. None means that no book name was recognised.
     pub fn locate(&self, q: &str, most: usize) -> Result<Option<Place>> {
         if let Some(rest) = q.strip_prefix(PLACE) {
-            let (title, line) = rest.rsplit_once("::").ok_or("הפניה לא תקינה")?;
-            let id = self
-                .shelf
-                .titles
-                .iter()
-                .find(|b| b.1 == title)
-                .ok_or("הספר אינו במאגר המחובר")?
-                .0;
+            let (numbered, title, line) = Place::parts(rest).ok_or("הפניה לא תקינה")?;
+            // A number that no longer names this book gives way to the name.
+            let id = match numbered.filter(|id| self.title(*id) == Some(title)) {
+                Some(id) => id,
+                None => {
+                    self.shelf
+                        .titles
+                        .iter()
+                        .find(|b| b.1 == title)
+                        .ok_or("הספר אינו במאגר המחובר")?
+                        .0
+                }
+            };
             return self.section(id, line.parse()?).map(Some);
         }
         // A commentary named in short, on one of the fixed books.
@@ -553,9 +587,16 @@ impl Library {
                     return Ok(Some(found.swap_remove(i)));
                 }
                 let tail = rest.join(" ");
+                // Books of one name are offered each by its own place.
                 let mut list = found
                     .iter()
-                    .map(|p| format!("{} {tail}", p.title).trim().to_string())
+                    .map(|p| {
+                        if self.shelf.twins.contains(&p.bid) {
+                            self.key(p.bid, &p.title, p.lo)
+                        } else {
+                            format!("{} {tail}", p.title).trim().to_string()
+                        }
+                    })
                     .collect::<Vec<_>>();
                 list.sort_by_key(|s| s.chars().count());
                 return Err(Box::new(Choices {
@@ -606,7 +647,9 @@ impl Library {
                 list: whole,
             });
         }
-        let mut near: Vec<(u32, std::cmp::Reverse<usize>, usize, String, Option<i64>)> = vec![];
+        // How far the name is, how much of it was typed, its place, and the book.
+        type Near = (u32, std::cmp::Reverse<usize>, usize, String, Option<i64>);
+        let mut near: Vec<Near> = vec![];
         for cut in 1..=list.len().min(6) {
             let asked = list[..cut].join(" ").chars().collect::<Vec<_>>();
             let most = match asked.len() {
@@ -720,7 +763,7 @@ impl Library {
             Some(r) => r,
             None => self.section(bid, line)?.label,
         };
-        Ok(json!({"q":Place::key(title,line),"label":label}))
+        Ok(json!({"q":self.key(bid,title,line),"label":label}))
     }
     pub fn complete_title(&self, q: &str, limit: usize) -> Vec<String> {
         let t = simple(q);
@@ -791,7 +834,9 @@ impl Library {
             "with recursive under(id) as (select ?1 union select c.id from category c join under u on c.parentId=u.id)
              select b.id from book b join under u on b.categoryId=u.id",
         )?;
-        let ids = st.query_map([cat], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
+        let ids = st
+            .query_map([cat], |r| r.get(0))?
+            .collect::<rusqlite::Result<_>>()?;
         Ok(ids)
     }
     /// Where a chosen book or category stands now. A new release of the
@@ -799,8 +844,12 @@ impl Library {
     /// is not there, or when a few have this title and none has the number.
     pub(crate) fn still(&self, cat: bool, id: i64, title: &str) -> Result<Option<i64>> {
         let table = if cat { "category" } else { "book" };
-        let mut st = self.c.prepare(&format!("select id from {table} where title=?"))?;
-        let ids = st.query_map([title], |r| r.get(0))?.collect::<rusqlite::Result<Vec<i64>>>()?;
+        let mut st = self
+            .c
+            .prepare(&format!("select id from {table} where title=?"))?;
+        let ids = st
+            .query_map([title], |r| r.get(0))?
+            .collect::<rusqlite::Result<Vec<i64>>>()?;
         Ok(match ids[..] {
             _ if ids.contains(&id) => Some(id),
             [one] => Some(one),
@@ -833,13 +882,17 @@ impl Library {
     }
     /// The book, the headings above a line, and its own number when the
     /// library numbers the lines as seifim, verses or halachot.
-    pub fn place(&self, lid: i64, unit: impl Fn(i64, &str) -> Option<&'static str>) -> Result<Value> {
+    pub fn place(
+        &self,
+        lid: i64,
+        unit: impl Fn(i64, &str) -> Option<&'static str>,
+    ) -> Result<Value> {
         self.fill_line(lid)?;
-        let (bid, line): (i64, i64) = self.c.query_row(
-            "select bookId,lineIndex from line where id=?",
-            [lid],
-            |r| Ok((r.get(0)?, r.get(1)?)),
-        )?;
+        let (bid, line): (i64, i64) =
+            self.c
+                .query_row("select bookId,lineIndex from line where id=?", [lid], |r| {
+                    Ok((r.get(0)?, r.get(1)?))
+                })?;
         self.permitted(bid)?;
         let title = self.title(bid).ok_or("הספר אינו במאגר")?;
         let heads = self
@@ -898,10 +951,10 @@ impl Library {
             .take(3000)
             .map(|(i, e)| {
                 let deeper = part.get(i + 1).is_some_and(|n| n.level > level);
-                json!([e.id, e.text, Place::key(title, e.idx), deeper])
+                json!([e.id, e.text, self.key(bid, title, e.idx), deeper])
             })
             .collect::<Vec<_>>();
-        Ok(json!({"rows":rows,"start":Place::key(title, 0)}))
+        Ok(json!({"rows":rows,"start":self.key(bid, title, 0)}))
     }
     /// Copyright and source credit stored with the book, and whether the
     /// library restricts copying from it.
@@ -989,7 +1042,7 @@ impl Library {
                 more = true;
                 continue;
             }
-            groups[k].push(json!({"id":id,"bid":bid,"title":title,"ref":href,"src":src,"q":Place::key(&title,index)}));
+            groups[k].push(json!({"id":id,"bid":bid,"title":title,"ref":href,"src":src,"q":self.key(bid,&title,index)}));
         }
         let out = groups
             .into_iter()
@@ -1108,12 +1161,12 @@ impl Library {
             .map(|id| format!(" and d.bookId<>{id}"))
             .collect();
         let mut st = self.c.prepare(&format!(
-            "select b.title,d.lineIndex,d.dhDisplay,{near} n,(select heRef from line l where l.bookId=d.bookId and l.lineIndex=d.lineIndex) from line_dh d join book b on b.id=d.bookId where d.dhText>=?1 and d.dhText<?2{closed} order by n desc,length(d.dhText),b.title limit 301"
+            "select b.title,d.lineIndex,d.dhDisplay,{near} n,(select heRef from line l where l.bookId=d.bookId and l.lineIndex=d.lineIndex),d.bookId from line_dh d join book b on b.id=d.bookId where d.dhText>=?1 and d.dhText<?2{closed} order by n desc,length(d.dhText),b.title limit 301"
         ))?;
         let mut items = st
             .query_map((&t, format!("{t}\u{5ff}"), bid), |r| {
                 let title: String = r.get(0)?;
-                Ok(json!({"q":Place::key(&title,r.get(1)?),"line":r.get::<_,i64>(1)?,"text":r.get::<_,String>(2)?,"near":r.get::<_,bool>(3)?,"ref":r.get::<_,Option<String>>(4)?.unwrap_or(title)}))
+                Ok(json!({"q":self.key(r.get(5)?,&title,r.get(1)?),"line":r.get::<_,i64>(1)?,"text":r.get::<_,String>(2)?,"near":r.get::<_,bool>(3)?,"ref":r.get::<_,Option<String>>(4)?.unwrap_or(title)}))
             })?
             .collect::<rusqlite::Result<Vec<_>>>()?;
         let more = items.len() > 300;
@@ -1148,7 +1201,7 @@ impl Library {
                 .char_indices()
                 .nth(110)
                 .map_or(flat.len(), |c| p + c.0);
-            items.push(json!({"q":Place::key(&title,index),"line":index,"ref":href.unwrap_or_else(||format!("{title}, שורה {}",index+1)),"text":flat[from..to].trim()}));
+            items.push(json!({"q":self.key(bid,&title,index),"line":index,"ref":href.unwrap_or_else(||format!("{title}, שורה {}",index+1)),"text":flat[from..to].trim()}));
             true
         })?;
         Ok(json!({"items":items,"more":more,"title":title}))

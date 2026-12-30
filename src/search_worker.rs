@@ -11,35 +11,47 @@ use std::{
     },
 };
 
+/// A new search takes the place of the one before it. More results of a
+/// search that was already answered (`from`) take the place of nothing, and
+/// nothing takes theirs, so that going on in a list of results does not stop
+/// a search, and a search does not stop it. A change of library stops all.
+type Asked = (usize, Option<usize>, PathBuf, Value);
 pub struct SearchWorker {
-    sender: mpsc::Sender<Option<(usize, PathBuf, Value)>>,
+    sender: mpsc::Sender<Option<Asked>>,
     latest: Arc<AtomicUsize>,
+    library: Arc<AtomicUsize>,
 }
 impl SearchWorker {
     pub fn new(reply: impl Fn(Value) + Send + 'static) -> Self {
-        let (sender, rx) = mpsc::channel::<Option<(usize, PathBuf, Value)>>();
+        let (sender, rx) = mpsc::channel::<Option<Asked>>();
         let latest = Arc::new(AtomicUsize::new(0));
-        let generation = latest.clone();
+        let library = Arc::new(AtomicUsize::new(0));
+        let (generation, current) = (latest.clone(), library.clone());
         std::thread::spawn(move || {
             let mut app = App::default();
             for request in rx {
-                let Some((token, path, msg)) = request else {
+                let Some((of, token, path, msg)) = request else {
                     app = App::default();
                     continue;
                 };
                 let seq = msg["seq"].clone();
-                let active = || generation.load(Ordering::Acquire) == token;
+                let active = || {
+                    current.load(Ordering::Acquire) == of
+                        && token.is_none_or(|t| generation.load(Ordering::Acquire) == t)
+                };
                 let mut result = if active() {
-                    (|| {
-                        if path.as_os_str().is_empty() {
-                            return Err("יש לחבר מאגר".into());
-                        }
-                        if app.lib.is_none() || path != app.path {
-                            app.load(path, false)?;
-                        }
-                        app.request(msg)
-                    })()
-                    .unwrap_or_else(failure)
+                    crate::guarded(|| {
+                        (|| {
+                            if path.as_os_str().is_empty() {
+                                return Err("יש לחבר מאגר".into());
+                            }
+                            if app.lib.is_none() || path != app.path {
+                                app.load(path, false)?;
+                            }
+                            app.request(msg)
+                        })()
+                        .unwrap_or_else(failure)
+                    })
                 } else {
                     Value::Null
                 };
@@ -50,14 +62,21 @@ impl SearchWorker {
                 reply(result)
             }
         });
-        Self { sender, latest }
+        Self {
+            sender,
+            latest,
+            library,
+        }
     }
     pub fn submit(&self, path: PathBuf, msg: Value) -> bool {
-        let token = self.latest.fetch_add(1, Ordering::AcqRel) + 1;
-        self.sender.send(Some((token, path, msg))).is_ok()
+        let token = msg["from"]
+            .is_null()
+            .then(|| self.latest.fetch_add(1, Ordering::AcqRel) + 1);
+        let of = self.library.load(Ordering::Acquire);
+        self.sender.send(Some((of, token, path, msg))).is_ok()
     }
     pub fn invalidate(&self) {
-        self.latest.fetch_add(1, Ordering::AcqRel);
+        self.library.fetch_add(1, Ordering::AcqRel);
         let _ = self.sender.send(None);
     }
 }

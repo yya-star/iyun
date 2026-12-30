@@ -34,7 +34,7 @@ function allNotes() {
   if (prefs.dailyBackups) tools.append(button("גיבויים יומיים", dailyBackups));
   panel.append(tools);
   const kept = Object.entries(prefs.noteDrafts || {}).filter(([key]) => key !== draft?.key);
-  if (prefs.noteRoom && kept.length) {
+  if (kept.length) {
     panel.append(node("h4", "טיוטות שלא נשמרו"));
     for (const [key, d] of kept) {
       const b = button(d.base.label, () => write({ key, base: { ...d.base }, text: d.text }), "pen", "המשך הכתיבה");
@@ -223,12 +223,23 @@ function dirty() {
 }
 async function write(next) {
   // Another note that was begun is not lost.
-  if (draft && draft.key !== next.key && dirty() && draft.text.trim())
-    if (!(await saveDraft())) return;
+  if (draft && draft.key !== next.key && dirty() && draft.text.trim()) {
+    if (draft.aside) {
+      // Its form was closed without saving: the text waits as a draft, and the
+      // note that is saved stays as it is.
+      const r = await keepDraft(draft);
+      if (r.error) return notice("הטיוטה הקודמת לא נשמרה. " + r.error);
+      draft = null;
+      notice("מה שנכתב בהערה הקודמת מחכה ב״טיוטות שלא נשמרו״");
+    } else {
+      if (!(await saveDraft())) return;
+      notice("ההערה הקודמת נשמרה");
+    }
+  }
   if (draft?.key !== next.key || !dirty()) {
     next.original = prefs.notes[next.key]?.text;
     // A draft that was kept and never saved comes back.
-    const kept = prefs.noteRoom && prefs.noteDrafts?.[next.key];
+    const kept = prefs.noteDrafts?.[next.key];
     if (kept && kept.text.trim() !== (next.original || "")) {
       next.text = kept.text;
       next.restored = kept.at;
@@ -239,8 +250,24 @@ async function write(next) {
   else {
     modal("הערה אישית");
     panel.append(noteForm());
+    const mine = draft;
+    mine.aside = false;
+    // Closed with Escape or the X: what was written is neither saved over the
+    // note nor thrown away.
+    dialog.addEventListener(
+      "close",
+      () => {
+        if (draft !== mine || !dirty()) return;
+        mine.aside = true;
+        if (mine.text.trim()) {
+          keepDraft(mine);
+          notice("ההערה לא נשמרה. מה שנכתב מחכה כטיוטה");
+        }
+      },
+      { once: true },
+    );
   }
-  (railsOn() ? sides.left.body : panel).querySelector("textarea")?.focus();
+  (railsOn() ? sides[sideOf("notes")].body : panel).querySelector("textarea")?.focus();
 }
 function noteForm(wide = false) {
   const form = node("div", "", "noteForm" + (wide ? " wide" : "")),
@@ -262,9 +289,11 @@ function noteForm(wide = false) {
     tools?.count();
     tools?.keep();
   };
-  const done = async () => {
-    const had = draft.text.trim(),
-      error = await saveDraft(true);
+  const done = async (sure = false) => {
+    const had = draft.text.trim();
+    // Saving an emptied note deletes it, so it asks as the delete button does.
+    if (!had && old && sure !== true && !confirm("ההערה ריקה. למחוק אותה?")) return;
+    const error = await saveDraft(true);
     if (error) {
       warning.textContent = "השמירה נכשלה. " + error;
       return;
@@ -280,11 +309,12 @@ function noteForm(wide = false) {
       done();
     }
   };
-  const commit = button("שמירה", done);
+  const commit = button("שמירה", () => done());
   commit.className = "primary";
   row.append(
     commit,
     button("ביטול", () => {
+      if (dirty() && draft.text.trim() && !confirm("לבטל את מה שנכתב? הטקסט לא יישמר.")) return;
       if (draft) dropDraft(draft.key);
       draft = null;
       if (dialog.open) dialog.close();
@@ -297,7 +327,7 @@ function noteForm(wide = false) {
       button("מחיקה", () => {
         if (!confirm("למחוק את ההערה הזאת?")) return;
         draft.text = "";
-        done();
+        done(true);
       }),
     );
   form.append(node("strong", draft.base.label));
@@ -433,21 +463,24 @@ function noteRoom() {
     { once: true },
   );
 }
+let keeping = 0;
 function keepDraft(editing) {
   const text = editing.text;
+  keeping++;
   return persist(() => {
     const drafts = { ...(prefs.noteDrafts || {}) };
     if (text.trim() && text.trim() !== (prefs.notes[editing.key]?.text || ""))
       drafts[editing.key] = { text, at: new Date().toISOString(), base: editing.base };
     else delete drafts[editing.key];
     return { noteDrafts: drafts };
-  });
+  }).finally(() => keeping--);
 }
 function dropDraft(key) {
   clearTimeout(keepTimer);
-  if (!prefs.noteDrafts?.[key]) return;
+  // A draft that is being kept at this moment is dropped after it.
+  if (!prefs.noteDrafts?.[key] && !keeping) return;
   persist(() => {
-    const drafts = { ...prefs.noteDrafts };
+    const drafts = { ...(prefs.noteDrafts || {}) };
     delete drafts[key];
     return { noteDrafts: drafts };
   });
