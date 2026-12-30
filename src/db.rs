@@ -683,7 +683,8 @@ impl Library {
         } else {
             "NULL"
         };
-        let (mut keys, mut labels, mut lines, mut marks) = (vec![], vec![], vec![], vec![]);
+        let (mut keys, mut labels, mut lines, mut marks, mut openings) =
+            (vec![], vec![], vec![], vec![], vec![]);
         let mut total = 0;
         let mut decoder = zstd::bulk::Decompressor::with_dictionary(&self.dict)?;
         for chunk in ids.chunks(350) {
@@ -705,8 +706,10 @@ impl Library {
                 if total > 8 << 20 {
                     return Err("הפירוש ארוך מדי. בחר קטע קצר יותר".into());
                 }
-                let (text, m) = crate::anchors::decode(std::str::from_utf8(&bytes)?);
+                let html = std::str::from_utf8(&bytes)?;
+                let (text, m) = crate::anchors::decode(html);
                 if !text.is_empty() {
+                    openings.push(crate::anchors::bold_opening(html));
                     keys.push(r.get::<_, i64>(0)?);
                     labels.push(r.get::<_, Option<String>>(1)?);
                     lines.push(text);
@@ -716,8 +719,8 @@ impl Library {
         }
         self.add_notes(&keys, &mut marks)?;
         self.annotate(bid, &keys, &lines, &mut marks)?;
-        let out = (keys.iter().zip(labels).zip(lines).zip(marks))
-            .map(|(((id, label), text), m)| json!({"id":id,"label":label,"text":text,"markers":m}))
+        let out = (keys.iter().zip(labels).zip(lines).zip(marks).zip(openings))
+            .map(|((((id, label), text), m), opening)| json!({"id":id,"label":label,"text":text,"markers":m,"opening":opening}))
             .collect::<Vec<_>>();
         let (credit, locked) = self.credit(bid);
         Ok(json!({"items":out,"credit":credit,"locked":locked}))

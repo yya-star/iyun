@@ -100,6 +100,9 @@ pub fn programs(own: bool) -> Vec<Value> {
         .collect()
 }
 pub fn open(file: &Path, with: Option<&str>) -> Result<()> {
+    if crate::TESTING.load(std::sync::atomic::Ordering::Relaxed) {
+        return Ok(());
+    }
     if let Some(id) = with {
         let (id, _) = ROSHEM
             .iter()

@@ -3373,3 +3373,292 @@ body:has(#walk:not([hidden])) #toast {
     display: none;
   }
 }
+
+/* A remark beside the name of a book in the tree, such as a scanned PDF. */
+.bookNote{color:var(--muted);font-size:.8em;font-weight:normal}
+
+/* The daily backups of the notes. */
+.dayBackup{border-bottom:1px solid var(--line);padding:.5em 0}
+.dayBackup summary{cursor:pointer;color:var(--muted)}
+.dayNote{display:flex;flex-direction:column;padding:.25em .8em}
+.dayNote small{color:var(--muted)}
+
+/* The source and its commentaries in two columns (settings: מקור ומפרשים
+   בשני טורים). The columns are of the same width, each with a title line. */
+@media (min-width: 850px) {
+  .columns.side #spread {
+    grid-template-columns: minmax(0, 1fr) 15px minmax(0, 1fr);
+  }
+}
+.columns article h2,
+.columnsHead {
+  background: color-mix(in srgb, var(--gold) 30%, var(--paper));
+  border-radius: 6px;
+  padding: 2px 10px;
+  text-align: center;
+}
+.columnsHead {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+.columnsHead[hidden] {
+  display: none;
+}
+.columns #commentPane:not(.chooseOpen) #commentTabs {
+  display: none;
+}
+.columns #commentPane h4 {
+  text-align: center;
+}
+.columns .gloss .row,
+.columns .gloss .refs {
+  display: none;
+}
+.columns .gloss p {
+  margin: 0.4em 0;
+}
+.columns .opening {
+  font-size: 1.12em;
+  font-weight: 600;
+}
+.columns .opening[data-dash]::after {
+  content: " –";
+  font-weight: normal;
+}
+::highlight(commented) {
+  color: var(--accent);
+  text-decoration: underline;
+}
+
+/* A clean reading of the commentaries (settings: תצוגה נקייה של המפרשים). The
+   place of a comment, its number, the lines it is on and the copy button stand
+   over the corner of the comment only while the mouse or the keyboard is on
+   it, so that the text itself never moves. */
+/* The place, the copy button and the lines come under the comment, on the
+   mouse or the keyboard, and never stand over its words. */
+.quietGlosses :is(#glosses, .belowSource) .gloss {
+  display: flex;
+  flex-direction: column;
+}
+.quietGlosses :is(#glosses, .belowSource) .gloss > p {
+  order: 1;
+}
+.quietGlosses :is(#glosses, .belowSource) .gloss > .row,
+.quietGlosses :is(#glosses, .belowSource) .gloss > .refs {
+  order: 2;
+  float: none;
+  max-height: 0;
+  margin: 0;
+  overflow: hidden;
+  opacity: 0;
+  transition: opacity 0.12s;
+}
+.quietGlosses :is(#glosses, .belowSource) .gloss > .refs {
+  order: 3;
+}
+.quietGlosses :is(#glosses, .belowSource) .gloss:is(:hover, :focus-within) > :is(.row, .refs) {
+  max-height: none;
+  overflow: visible;
+  opacity: 1;
+}
+
+/* The word "מסונכרן" beside the icon of each commentator only when the
+   setting asks for it; otherwise a small icon alone, with its title. */
+body:not(.followWords) #spread .followToggle .followWord {
+  display: none;
+}
+body.reading:not(.followWords) #spread button.followToggle {
+  padding: 2px;
+  border-radius: 50%;
+}
+/* Names under the icons of the side strips (settings: סרגלי צד עם שמות). */
+body.railNames:not([data-shell="cards"]) .rail {
+  width: 64px;
+}
+body.railNames:not([data-shell="cards"]) .rail button {
+  width: 56px;
+  height: auto;
+  min-height: 40px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 3px 0;
+}
+body.railNames:not([data-shell="cards"]) .railName {
+  display: block;
+  font-size: 11.5px;
+  line-height: 1.2;
+}
+/* All the commentators one after another, with one scroll for all of them
+   (settings: כל המפרשים בגלילה אחת). */
+.oneScroll #spread #glosses > .readingBook {
+  flex: none;
+  max-height: none;
+}
+.oneScroll #spread #glosses .readingText {
+  overflow: visible;
+}
+.oneScroll #spread #glosses :is(.readingLocate, .followToggle) {
+  display: none !important;
+}
+
+/* Commentators chosen to stand under the source (בחירה וסדר ← מתחת למקור). */
+.belowSource:empty {
+  display: none;
+}
+.belowSource {
+  margin-top: 14px;
+  border-top: 1px solid var(--line);
+  padding-top: 6px;
+}
+.belowGroup h4 {
+  margin: 8px 0 2px;
+  color: var(--accent);
+}
+.belowGroup .gloss p {
+  margin: 0.2em 0;
+}
+.commentPlace {
+  font-size: 13px;
+}
+
+/* The classic top bar and the side strips as the reader sets them. */
+.barName {
+  display: none;
+}
+body[data-shell="classic"] #bar button.barWord,
+body[data-shell="classic"].barNames #bar button:has(.barName) {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  width: auto;
+  padding-inline: 5px;
+}
+body[data-shell="classic"] #bar .barWord .barName,
+body[data-shell="classic"].barNames #bar .barName {
+  display: inline;
+  font-size: 12px;
+  white-space: nowrap;
+}
+.barEditor {
+  display: grid;
+  gap: 4px;
+  margin-block: 6px 12px;
+}
+.barRow {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.barRow .barItem {
+  flex: 1;
+}
+.barRow .barMove {
+  min-width: 28px;
+}
+.railSide {
+  margin-top: 6px;
+}
+
+/* Writing at length in a note (setting noteRoom). */
+.noteTools {
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+.noteTools button {
+  font-size: 13px;
+}
+.noteCount,
+.noteState {
+  color: var(--muted, inherit);
+  opacity: 0.8;
+}
+:is(#panel, .sideBody) .noteForm.wide textarea {
+  width: 100%;
+  min-height: 58vh;
+  padding: 14px 18px;
+  font-family: var(--font);
+  font-size: var(--size);
+  line-height: 1.7;
+  resize: vertical;
+}
+dialog.writing {
+  width: min(1100px, 94vw);
+}
+
+/* The sources named in a note, with a press to open or quote them. */
+.noteRefs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.noteRefs:empty {
+  display: none;
+}
+.noteRef {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 6px;
+  font-size: 13px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.noteRef button {
+  padding: 0 4px;
+  font-size: 12px;
+}
+/* A white page to write on (setting notePaper). */
+body.notePaper :is(#panel, .sideBody) .noteForm textarea {
+  background: #fffefa;
+  color: #1c1a17;
+  font-family: var(--font);
+  border-color: #e4ddd0;
+  box-shadow: 0 1px 4px #0000001f;
+}
+body.notePaper :is(#panel, .sideBody) .noteForm.wide textarea {
+  max-width: 860px;
+  margin-inline: auto;
+  padding: 36px 52px;
+  line-height: 1.85;
+}
+.exportChoices {
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+
+/* Lines with a commentary are marked only by the setting linkMarks. */
+body:not(.linkMarks) section .linked:before {
+  display: none;
+}
+body:not(.linkMarks).flow section p.linked {
+  border-bottom: 0;
+}
+/* In continuous text a frame or a bar would stand on every row of the line,
+   so the line in hand is shown by its background alone. */
+body.flow.flow section :is(.lineFocus, .flash) {
+  outline: none;
+}
+body.flow #spread .aligned {
+  box-shadow: none;
+}
+/* A commentator with nothing on this place. */
+#commentTabs button.emptyHere {
+  opacity: 0.55;
+}
+.openAsMain {
+  padding: 0 3px;
+  opacity: 0.7;
+}
+.openAsMain:hover,
+.openAsMain:focus-visible {
+  opacity: 1;
+}
+#statusOff {
+  margin-inline-start: 4px;
+}

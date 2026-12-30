@@ -158,8 +158,10 @@ const reading = (() => {
         " · " +
         title;
       btn.setAttribute("aria-label", btn.title);
-      btn.replaceChildren(
-        icon(frozen ? "fixedPlace" : "followPlace"),
+      // The word beside the icon is shown only when the setting asks for it;
+      // the title always says it.
+      const word = node(
+        "span",
         frozen
           ? "נעול"
           : !prefs.autoFollow
@@ -167,7 +169,9 @@ const reading = (() => {
             : b.links.size
               ? "מסונכרן"
               : "ידני",
+        "followWord",
       );
+      btn.replaceChildren(icon(frozen ? "fixedPlace" : "followPlace"), word);
       if (!b.links.size && !frozen)
         btn.title = "אין קישורים לשורות בקטע הזה · " + title;
       if (!prefs.autoFollow && !frozen)

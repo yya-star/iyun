@@ -128,6 +128,7 @@ function applyTheme() {
     id(name_)?.classList.toggle("off", prefs.tools.includes(name_));
   for (const b of document.querySelectorAll(".rail [data-view]"))
     b.classList.toggle("off", prefs.tools.includes("rail-" + b.dataset.view));
+  id("railNote")?.classList.toggle("off", prefs.tools.includes("rail-note"));
 }
 setInterval(() => {
   if (prefs.auto !== "off" && document.body.dataset.theme !== themeName()) apply();
@@ -194,8 +195,11 @@ function fonts() {
 // Every setting stands here once. From this table come the settings screen,
 // the pane beside the text and the list of actions.
 const after = {
+  columns: () => setColumns(),
   repaint: () => repaint(),
   sides: () => restoreSides(),
+  bars: () => drawShell(),
+  pane: () => current()?.groups && drawPane(current()),
   paint: () => {
     repaint();
     paintSoon();
@@ -227,6 +231,12 @@ const OPTIONS = [
   ["marks", "text", "ניקוד וטעמים", "F6 מחליף", () => Object.entries(markLabels), { after: "repaint" }],
   ["flow", "text", "טקסט רציף", "בלי מעבר פסקה בין שורות המאגר"],
   ["numbers", "text", "מספור שורות המקור", ""],
+  ["linkMarks", "marks", "סימון שורות שיש עליהן פירוש", "נקודה ליד השורה כשחלונית המפרשים פתוחה, ובטקסט רציף קו מנוקד מתחתיה"],
+  ["emptyComments", "marks", "מפרשים בלי פירוש על הקטע", "מפרש שאין לו פירוש על הקטע או על השורה שנבחרה", pick_({ end: "בסוף הרשימה", hide: "מוסתרים", keep: "במקומם" }), { after: "pane" }],
+  ["multiComments", "marks", "לחיצה על מפרש מוסיפה אותו לנבחרים", "כך מוצגים כמה מפרשים יחד, כמו ש״ך וט״ז. גם בלי ההגדרה: Ctrl עם לחיצה"],
+  ["oneScroll", "marks", "כל המפרשים בגלילה אחת", "המפרשים זה אחר זה ברצף אחד, בלי גלילה נפרדת לכל מפרש", null, { after: "repaint" }],
+  ["followWords", "marks", "מילה ליד סמל הסנכרון", "״מסונכרן״, ״נעול״ או ״ידני״ ליד הסמל שבראש כל מפרש. בלעדיה רק הסמל"],
+  ["quietGlosses", "marks", "תצוגה נקייה של המפרשים", "מראה המקום, המספר, ״שורה״ וכפתור ההעתקה מופיעים רק כשהעכבר על הפירוש", null, { after: "repaint" }],
   ["names", "marks", "שם המפרש ליד כל ציון", "למשל ש״ך א", null, { after: "repaint" }],
   ["cites", "marks", "מראי מקומות לחיצים", "לחיצה על מראה מקום בתוך הטקסט פותחת אותו", null, { after: "repaint" }],
   ["peek", "marks", "הצצה בריחוף", "ריחוף על ציון מציג את תחילת הפירוש"],
@@ -234,6 +244,7 @@ const OPTIONS = [
   ["autoFollow", "marks", "סנכרון גלילת מפרשים", "גלילת המקור מעבירה כל מפרש שאינו נעול לקטע המקושר"],
   ["seif", "marks", "מעבר לסעיף המקביל", "בהשוואת טור ושו״ע, לחיצה מעבירה גם את הצד השני"],
   ["acts", "work", "סרגל פעולות על מילים מסומנות", "הדגשה, העתקה, חיפוש, הערה ופתיחה", null, { isNew: 1 }],
+  ["rightMenu", "work", "תפריט בלחיצה ימנית על הטקסט", "העתקה, חיפוש, הדגשה, הערה, מפרשים על השורה ופתיחה בלשונית. בכיבוי לחיצה ימנית פותחת את סרגל הפעולות, כמו קודם"],
   ["words", "work", "בחירה בעכבר של מילים שלמות", "גרירה שנגמרת באמצע מילה בוחרת את כולה"],
   ["noteInk", "work", "סימון מקומות שיש עליהם הערה", "קו מתחת למילים ועיפרון בסוף השורה", null, { after: "paint", isNew: 1 }],
   ["arrows", "work", "חצים עוברים בין קטעים", "אחרי לחיצה על שורה או על פירוש. בכיבוי החצים גוללים", null, { isNew: 1 }],
@@ -242,6 +253,9 @@ const OPTIONS = [
   ["trail", "screen", "נתיב מעל המקור", "המדף, הספר והסימן. לחיצה על כל שלב פותחת את השכנים שלו", null, { after: "trail" }],
   ["week", "screen", "התאריך ופרשת השבוע בדף הבית", "עם שניים מקרא ואחד תרגום לכל יום, וסימון מה נלמד", null, { after: "week" }],
   ["abroad", "screen", "סדר הפרשיות", "", pick_({ no: "ארץ ישראל", yes: "חוץ לארץ" }), { after: "week" }],
+  ["columns", "screen", "מקור ומפרשים בשני טורים", "המקור מימין וכל המפרשים משמאל, כל טור בגלילה משלו, דיבור המתחיל מודגש והמילים שלו מסומנות במקור", null, { after: "columns" }],
+  ["barNames", "tools", "שמות ליד הסמלים בסרגל העליון", "בממשק הקלאסי. כך קל יותר למצוא כל כפתור", null, { after: "bars" }],
+  ["railNames", "screen", "סרגלי צד עם שמות", "שם קצר מתחת לכל סמל בסרגלי הצד", null, { after: "sides" }],
   ["rails", "screen", "סרגלי צד", "פס סמלים שפותח חלוניות לצד הטקסט", null, { after: "sides" }],
   ["status", "screen", "שורת מיקום בתחתית", "הסעיף שבו עומדים, מעבר לסעיף אחר וגודל האותיות", null, { after: "status", isNew: 1 }],
   ["daily", "screen", "הדף היומי בדף הבית", "", null, { isNew: 1 }],
@@ -251,6 +265,11 @@ const OPTIONS = [
   ["place", "start", "זכירת גודל החלון ומקומו", "", null, { isNew: 1 }],
   ["resume", "start", "פתיחת הלשוניות מהפעם הקודמת", ""],
   ["keep", "start", "שמירת היסטוריה במחשב", "", null, { after: "history" }],
+  ["noteRoom", "work", "כתיבת חידושים בהערות", "כתיבה רחבה, מראה מקום וציטוט בלחיצה, ספירת מילים, וטיוטה שנשמרת במחשב תוך כדי כתיבה"],
+  ["notePaper", "work", "דף לבן לכתיבת הערות", "שדה ההערה לבן כמו נייר, בגופן המקור"],
+  ["dailyBackups", "work", "גיבויים יומיים של ההערות", "לפני השינוי הראשון בכל יום. 14 האחרונים נשמרים, ובחלונית ההערות אפשר לראות מה יש בכל אחד ולשחזר"],
+  ["pdfText", "start", "חיפוש וקריאה בקובצי PDF", "בקבצים שיש בהם טקסט. בכיבוי הם נפתחים בתוכנה אחרת, כמו קודם"],
+  ["ownSearch", "start", "חיפוש בספרים האישיים גם בלי אינדקס", "כשאין אינדקס החיפוש של אוצריא, החיפוש נעשה בספרים האישיים בלבד"],
 ].map(([key, tab, label, hint, choices, more]) => ({ key, tab, label, hint, choices, ...more }));
 const TABS = {
   look: "צבעים ומראה",
@@ -260,7 +279,7 @@ const TABS = {
   screen: "חלוניות ודף הבית",
   tools: "כפתורים",
   start: "פתיחה ונתונים",
-  fresh: "חדש ב־1.9",
+  fresh: "חדש ב־2.0",
 };
 function setOption(o, value) {
   prefs[o.key] = value;
@@ -432,12 +451,20 @@ function settings(tab) {
       main.append(node("small", "כפתור שכיבית נעלם מהמסך. הפעולה עצמה נשארת בקיצורי המקשים וב־Ctrl+K."));
       main.append(node("h4", "סרגל הכלים"), ...TOOLS.map(([k, t]) => toolRow(k, t)));
       main.append(
+        node("h4", "הסרגל העליון בממשק הקלאסי"),
+        node("small", "אפשר להסתיר כפתור, לשנות את הסדר, ולהוסיף כל פקודה מ־Ctrl+K כפתור עם שם."),
+        barEditor(draw),
         node("h4", "סרגלי הצד"),
-        ...Object.entries(views).map(([k, v]) => toolRow("rail-" + k, v[0])),
+        node("small", "כל חלונית: אם הסמל שלה מוצג, באיזה צד, ובאיזה סדר."),
+        railEditor(draw),
       );
     }
     if (settingsTab === "fresh")
       main.append(
+        node("h4", "בגרסה 2.0"),
+        node("small", "כל אחד מאלה אפשר לכבות כאן או בלשונית שלו. סידור הסרגלים נמצא בלשונית ״כפתורים״, והמדריך מפרט כל אחד."),
+        ...["columns", "multiComments", "oneScroll", "quietGlosses", "emptyComments", "noteRoom", "notePaper", "dailyBackups", "rightMenu", "ownSearch", "pdfText"].map((k) => optionRow(option(k), draw)),
+        node("h4", "מגרסה 1.9"),
         node("h4", "קריאה וחיפוש"),
         optionRow(option("preview"), draw),
         optionRow(option("trail"), draw),
@@ -477,7 +504,7 @@ function settings(tab) {
           Object.keys(TABS).forEach(resetOptions);
           draw();
         }),
-        node("small", "עיון 1.9 · הנתונים נשמרים במחשב זה בלבד. האיפוס אינו נוגע בהערות, בהדגשות ובמקורות השמורים."),
+        node("small", "עיון 2.0 · הנתונים נשמרים במחשב זה בלבד. האיפוס אינו נוגע בהערות, בהדגשות ובמקורות השמורים."),
       );
     dialog.scrollTop = top;
   };
@@ -536,7 +563,12 @@ function resetOptions(tab) {
     for (const k of ["shell", "shells", "theme", "night", "nightFrom", "nightTo"])
       prefs[k] = structuredClone(firstPrefs[k]);
   if (tab === "marks") prefs.hidden = [];
-  if (tab === "tools") prefs.tools = [];
+  if (tab === "tools") {
+    prefs.tools = [];
+    prefs.barOrder = prefs.railSides = null;
+    arrangeBar();
+    arrangeRails();
+  }
   apply();
   repaint();
   if (tab === "screen" || tab === "look") restoreSides();
@@ -638,6 +670,30 @@ function resize_(d) {
 }
 click("smaller", () => resize_(-1));
 click("bigger", () => resize_(1));
+click("statusOff", () => {
+  prefs.status = false;
+  apply();
+  drawStatus();
+  save();
+  notice("שורת המיקום הוסתרה. אפשר להחזיר אותה בהגדרות ← חלוניות ודף הבית");
+});
+// The parts of the open passage, to go to one of them, without the status line.
+function goToPart() {
+  const items = partItems();
+  if (!items.length) return notice("אין חלקים לבחירה בקטע הזה");
+  modal("מעבר לסעיף בקטע");
+  for (const [label, go, hint] of items)
+    panel.append(
+      button(
+        label + (hint ? " · " + hint : ""),
+        () => {
+          dialog.close();
+          go();
+        },
+        null,
+      ),
+    );
+}
 click("flip", () => {
   if (viewing("look") && railsOn()) closeSide("left");
   else openLook();
@@ -667,46 +723,8 @@ function ownRows() {
 
 // All the actions in one list, with the settings and the open tabs.
 function actions() {
-  const v = current(),
-    list = [
-      ["פתיחת מקור חדש", () => show(-1), "Ctrl+L"],
-      ["עץ הספרים", () => toggleTree(true), "F4"],
-      ["חיפוש מילים או דיבור המתחיל", openSearch, "Ctrl+Shift+F"],
-      ["תיקיית ספרים אישיים", () => ownPlace()],
-      ["מקורות שמורים", () => records("saved")],
-      ["נפתחו לאחרונה", () => records("history")],
-      ["הדגשות", () => allPaint()],
-      ["הערות אישיות", allNotes],
-      ["ייצוא ההערות ל־Word", () => (Object.keys(prefs.notes).length ? exportForm() : notice("אין הערות"))],
-      ["סדרי לימוד", studySets],
-      ["פתיחה מחדש של לשונית שנסגרה", reopenTab, "Ctrl+Shift+T"],
-      ["הדף היומי", () => id("daily").click()],
-      ["הגדרות", () => settings()],
-      ["ערכות צבע ומראה", openLook],
-      ["כפתורים וסרגלים", () => settings("tools")],
-      ["מדריך וקיצורים", () => id("guide").click()],
-      ["חיבור למאגר", () => id("connect").click()],
-    ];
-  if (v)
-    list.unshift(
-      ["דף מעוצב לרושם", pageForm],
-      ["הדפסה, Word ו־PDF", pageSetup, "Ctrl+P"],
-      ["הערה אישית", () => editNote(), "Ctrl+M"],
-      ["מפרשים", togglePane, "F7"],
-      ["הפניות", openRelated, "Ctrl+E"],
-      ["על הספר ועל המחבר", () => aboutBook(v.bid)],
-      ["הצמדת הלשונית וביטולה", () => pinTab(active)],
-      ["העברת הלשונית לחלון נפרד", () => toWindow(active)],
-      ["מקרא הציונים", legend],
-      ["הסתרת הציונים והצגתם", () => setMarkers(prefs.markers === "off" ? "native" : "off"), "F9"],
-      ["ניקוד", togglePoints, "F6"],
-      ["חיפוש בטקסט", () => id("find").click(), "Ctrl+F"],
-      ["העתקה עם מראה מקום", () => id("copy").click()],
-      ["שמירת המקור", () => id("bookmark").click(), "Ctrl+D"],
-      ["מצב קריאה", () => id("full").click(), "F8"],
-      ["המקור הבא", () => id("next").click(), "Alt+PageDown"],
-      ["המקור הקודם", () => id("prev").click(), "Alt+PageUp"],
-    );
+  // The commands, from their list in commands.js.
+  const list = commandsNow().map((c) => [c.label, c.run, c.keys]);
   tabs.forEach((t, i) => {
     if (i !== active) list.push(["לשונית: " + t.data.label, () => show(i)]);
   });
@@ -798,16 +816,16 @@ function openActions() {
 // Said once, on the home page, with the way to switch each thing off.
 function drawFresh() {
   const box = id("fresh");
-  box.hidden = prefs.seen === "1.9" || !connection.path;
+  box.hidden = prefs.seen === "2.0" || !connection.path;
   if (box.hidden) return;
   const close = () => {
-    prefs.seen = "1.9";
+    prefs.seen = "2.0";
     save();
     box.hidden = true;
   };
   box.replaceChildren(
-    node("strong", "חדש בעיון 1.9"),
-    node("span", "תצוגה מקדימה ליד תוצאות החיפוש, נתיב מעל המקור, ספרי המחבר, לשוניות מוצמדות, תיקיות לשמורים ופרשת השבוע.", "grow"),
+    node("strong", "חדש בעיון 2.0"),
+    node("span", "מקור ומפרשים בשני טורים, כמה מפרשים יחד, כתיבת חידושים בהערות עם גיבוי יומי, חיפוש בספרים אישיים וב־PDF, תפריט בלחיצה ימנית וסרגלים שאפשר לסדר.", "grow"),
     button("לחיפוש", () => {
       close();
       openSearch();

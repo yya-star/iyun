@@ -1,0 +1,789 @@
+// Interface tests in a simulated page. Run after `cargo build`:
+//   node tests/dom/run.js            all tests
+//   node tests/dom/run.js menus      only tests whose name has "menus"
+// Each test gets a fresh page and a fresh profile. A test fails on its own
+// checks and on any error that the page throws while it runs.
+"use strict";
+const { open, profile, ownFolder } = require("./page");
+const tests = [];
+const test = (name, fn, options = {}) => tests.push({ name, fn, options });
+const ok = (v, what) => {
+  if (!v) throw new Error("expected: " + what);
+};
+
+// The page is one script made of many files. A second function of the same
+// name silently takes the place of the first, so no name may come twice.
+test("no two functions of the page have the same name", async (p) => {
+  const seen = new Map(),
+    twice = [];
+  for (const s of p.$$("script")) {
+    for (const m of s.textContent.matchAll(/^(?:async )?function\*? *([\w$]+)/gm)) {
+      if (seen.has(m[1])) twice.push(m[1]);
+      seen.set(m[1], true);
+    }
+  }
+  ok(seen.size > 200, "the functions are found");
+  ok(!twice.length, "names that come twice: " + twice.join(", "));
+});
+
+// The catalog of features (docs/catalog.md) names every command of the list
+// of all commands and every setting, so that it can not fall behind the code.
+test("the catalog names every command and every setting", async (p) => {
+  const fs = require("fs"),
+    path = require("path");
+  const catalog = fs.readFileSync(path.join(__dirname, "..", "..", "docs", "catalog.md"), "utf8");
+  await p.openRef("יוד קי ג-ה");
+  const names = p.eval("actions().map(a=>a[0]).filter(n=>!/^(לשונית|ממשק|צבע|הגדרה|הפעלה|כיבוי): /.test(n))");
+  const keys = p.eval("OPTIONS.map(o=>o.key)");
+  const ids = p.eval("COMMANDS.map(c=>c.id)");
+  const missing = [
+    ...names.filter((n) => !catalog.includes("| " + n + " |")),
+    ...[...keys, ...ids].filter((k) => !catalog.includes("`" + k + "`")),
+  ];
+  ok(!missing.length, "not in docs/catalog.md: " + missing.join(", "));
+});
+
+test("the page connects to the sample library", async (p) => {
+  ok(p.$("#connect.on"), "the library button is lit");
+  ok(!p.$("#home").hidden, "the home button is there");
+});
+
+test("a reference opens its lines", async (p) => {
+  await p.openRef("יוד קי ג-ה");
+  ok(p.$$("section p").length === 3, "three paragraphs, ג to ה");
+  ok(p.$("article h2").textContent.includes("שולחן ערוך"), "the heading names the book");
+  ok(!p.$("#reader").hidden, "the reader is shown");
+});
+
+test("F6 hides the vowels and brings them back", async (p) => {
+  await p.openRef("יוד קי ג-ה");
+  const has = () => /[\u05B0-\u05BC]/.test(p.$("section").textContent);
+  ok(has(), "vowels at first");
+  p.key("F6");
+  await p.settle();
+  ok(!has(), "no vowels after F6");
+  p.key("F6");
+  await p.settle();
+  ok(has(), "vowels again after a second F6");
+});
+
+test("F9 hides the commentators' marks and brings them back", async (p) => {
+  await p.openRef("יוד קי ג-ה");
+  const marks = () => p.$$("section .cue").length;
+  const before = marks();
+  ok(before > 0, "marks at first");
+  p.key("F9");
+  await p.settle();
+  ok(marks() === 0, "no marks after F9");
+  p.key("F9");
+  await p.settle();
+  ok(marks() === before, "the same marks again");
+});
+
+test("a note is written and kept", async (p) => {
+  await p.openRef("יוד קי ג-ה");
+  p.key("m", { ctrlKey: true });
+  await p.settle();
+  const field = p.$(".noteForm textarea");
+  ok(field, "the note form is open");
+  field.value = "הערה לבדיקה";
+  field.dispatchEvent(new p.w.Event("input", { bubbles: true }));
+  p.click(".noteForm .primary");
+  await p.settle();
+  const notes = p.eval("Object.values(prefs.notes).map(n=>n.text)");
+  ok(notes.includes("הערה לבדיקה"), "the note is in the settings");
+  ok(p.$("#note.marked"), "the pencil shows that there is a note");
+});
+
+test("writing a long note: place, count, a kept draft, the wide page", async (p) => {
+  await p.openRef("יוד קי ג-ה");
+  p.key("m", { ctrlKey: true });
+  await p.settle();
+  const field = () => p.$(".noteForm textarea"),
+    tool = (label) => p.$$(".noteTools button").find((b) => b.textContent.includes(label)),
+    typeIn = (text) => {
+      field().value = text;
+      field().dispatchEvent(new p.w.Event("input", { bubbles: true }));
+    };
+  ok(p.$(".noteTools"), "the writing tools are there");
+  typeIn("קשה לי בדברי המחבר ");
+  field().setSelectionRange(field().value.length, field().value.length);
+  p.click(tool("מראה מקום"));
+  const label = p.eval("current().label");
+  ok(field().value === "קשה לי בדברי המחבר (" + label + ") ", "the place is put in: " + field().value);
+  ok(/^\d+ מילים$/.test(p.$(".noteCount").textContent), "the words are counted: " + p.$(".noteCount").textContent);
+  await p.wait(1800);
+  await p.settle();
+  const kept = p.eval("JSON.stringify(Object.values(prefs.noteDrafts).map(d=>d.text))");
+  ok(kept === JSON.stringify([field().value]), "the draft is kept while writing: " + kept);
+  ok(p.$(".noteState").textContent.includes("נשמרה"), "and it says so");
+  const text = field().value;
+  p.eval("draft=null;dialog.open&&dialog.close()");
+  p.key("m", { ctrlKey: true });
+  await p.settle();
+  ok(field().value === text, "the draft comes back with its note");
+  ok(p.$(".noteState").textContent.includes("חזרה"), "and it says that it came back");
+  p.click(tool("כתיבה רחבה"));
+  await p.settle();
+  ok(p.$("dialog.writing .noteForm.wide textarea"), "the wide page is open");
+  ok(field().value === text, "with the same text");
+  typeIn(text + "\nותירוץ.");
+  p.click(".noteForm .primary");
+  await p.settle();
+  ok(p.eval("Object.values(prefs.notes).some(n=>n.text.endsWith('ותירוץ.'))"), "the note is saved");
+  ok(p.eval("Object.keys(prefs.noteDrafts).length") === 0, "and its draft is gone");
+  ok(!p.eval("dialog.classList.contains('writing')"), "the wide page is closed");
+  p.eval("prefs.noteRoom=false");
+  p.key("m", { ctrlKey: true });
+  await p.settle();
+  ok(field() && !p.$(".noteTools"), "without the setting the note is as before");
+});
+
+test("a note brings only the opening words, and finds the sources named in it", async (p) => {
+  await p.openRef("יוד קי ג-ה");
+  p.eval(`write({ key: "test", base: { label: "בדיקה", q: current().q, words: "אחת שתיים שלוש ארבע חמש שש שבע" }, text: "" })`);
+  await p.settle();
+  const field = () => p.$(".noteForm textarea"),
+    tool = (label) => p.$$(".noteTools button").find((b) => b.textContent.includes(label));
+  ok(p.$(".noteForm .noteWords").textContent === "אחת שתיים שלוש ארבע חמש וכו'", "the form shows the opening words: " + p.$(".noteForm .noteWords").textContent);
+  p.click(tool("ציטוט"));
+  ok(field().value === "״אחת שתיים שלוש ארבע חמש וכו'״ ", "the quote is the opening words: " + field().value);
+  field().value += 'וקשה (שו"ע יו"ד קי ג) ועוד (סתם דברים) ';
+  field().setSelectionRange(field().value.length, field().value.length);
+  field().dispatchEvent(new p.w.Event("input", { bubbles: true }));
+  await p.wait(900);
+  await p.settle();
+  const chips = p.$$(".noteRefs .noteRef");
+  ok(chips.length === 1, "one source is found, the other words are not: " + chips.map((c) => c.textContent));
+  ok(chips[0].textContent.includes("סימן ק״י"), "by its name: " + chips[0].textContent);
+  const before = field().value;
+  p.click([...chips[0].querySelectorAll("button")].find((b) => b.textContent === "ציטוט"));
+  await p.settle();
+  const added = field().value.slice(before.length);
+  ok(/^״שורת .*״ $/.test(added), "its opening words are quoted: " + added);
+  const tabs = p.$$(".tab").length;
+  p.eval("draft=null;dialog.open&&dialog.close()");
+  p.eval(`refChip({ q: 'שו"ע יו"ד קי ג', label: "" }, () => {}).querySelector("button").click()`);
+  await p.settle();
+  ok(p.$$(".tab").length === tabs + 1, "and it opens in a new tab");
+});
+test("the export of the notes: opening words, letters, and the choice kept", async (p) => {
+  const places = JSON.stringify([
+    { n: { words: "(א) אחת שתיים שלוש ארבע חמש שש", text: "הערה ראשונה" }, book: "ספר", part: "סימן א", sub: "" },
+    { n: { words: "", text: "הערה שנייה" }, book: "ספר", part: "סימן א", sub: "" },
+    { n: { words: "מילה", text: "בספר אחר" }, book: "ספר אחר", part: "", sub: "" },
+  ]);
+  const leads = (...a) => p.eval(`JSON.stringify(noteItems(${places}, ${a.map((x) => JSON.stringify(x)).join(",")}).filter(i=>i.style==="").map(i=>i.lead))`);
+  ok(leads(false, "opening", false) === JSON.stringify(["אחת שתיים שלוש ארבע חמש וכו'.", "", "מילה."]), "opening words: " + leads(false, "opening", false));
+  ok(leads(false, "all", false) === JSON.stringify(["אחת שתיים שלוש ארבע חמש שש.", "", "מילה."]), "all the words: " + leads(false, "all", false));
+  ok(leads(false, "opening", true) === JSON.stringify(["א. אחת שתיים שלוש ארבע חמש וכו'.", "ב.", "א. מילה."]), "letters, from א in each book: " + leads(false, "opening", true));
+  ok(leads(false, "none", false) === JSON.stringify(["", "", ""]), "nothing from the source");
+  await p.openRef("יוד קי ג-ה");
+  p.eval(`prefs.notes={x:{label:current().label,q:current().q,book:current().book,text:"הערה",words:"אחת שתיים שלוש ארבע חמש שש"}};exportForm()`);
+  await p.settle();
+  ok(p.$("#panel select.exportLead").value === "opening", "the export brings the opening words at first");
+  ok(p.$("#panel .paper").textContent.includes("וכו'"), "and shows them: " + p.$("#panel .paper").textContent);
+  const numbers = p.$("#panel input.exportNumbers");
+  numbers.checked = true;
+  numbers.dispatchEvent(new p.w.Event("change"));
+  await p.settle();
+  ok(p.eval("prefs.noteNumbers") === true && p.$("#panel .paper b").textContent.startsWith("א."), "the letters are shown and kept");
+});
+test("the white page for writing has a setting", async (p) => {
+  ok(p.eval("document.body.classList.contains('notePaper')"), "on at first");
+  p.eval("setOption(OPTIONS.find(o=>o.key==='notePaper'),false)");
+  ok(!p.eval("document.body.classList.contains('notePaper')"), "and off by the setting");
+});
+
+test("the status line: off at first, put away by its button, parts also from Ctrl+K", async (p) => {
+  await p.openRef("יוד קי ג-ה");
+  ok(p.$("#status").hidden, "no status line at first");
+  p.eval("setOption(OPTIONS.find(o=>o.key==='status'),true)");
+  await p.settle();
+  ok(!p.$("#status").hidden, "the setting shows it");
+  p.click("#statusOff");
+  await p.settle();
+  ok(p.$("#status").hidden && p.eval("prefs.status") === false, "its button puts it away");
+  ok(p.eval("runCommand('goToPart')"), "going to a part runs without the status line");
+  await p.settle();
+  const parts = p.$$("#panel button");
+  ok(p.eval("dialog.open") && parts.length >= 2, "the parts are listed: " + parts.length);
+  p.click(parts[1]);
+  ok(!p.eval("dialog.open"), "a press goes there and closes the list");
+});
+test("lines with a commentary are marked only by the setting", async (p) => {
+  ok(!p.eval("document.body.classList.contains('linkMarks')"), "off at first");
+  p.eval("setOption(OPTIONS.find(o=>o.key==='linkMarks'),true)");
+  ok(p.eval("document.body.classList.contains('linkMarks')"), "on by the setting");
+});
+test("commentators with nothing on the line go to the end, or are hidden", async (p) => {
+  await p.openRef("יוד קי ג-ה");
+  p.key("F7");
+  await p.settle();
+  // A line where some commentator has nothing.
+  const at = p.eval(`(()=>{const v=current();for(let i=0;i<v.ids.length;i++){const c=v.groups.map(g=>g.entries.filter(e=>e.src.includes(v.ids[i])).length);if(c.some(n=>n)&&c.some(n=>!n))return i}return -1})()`);
+  ok(at >= 0, "the sample has such a line");
+  p.eval(`current().line=${at};current().which="all";drawPane(current())`);
+  await p.settle();
+  const tabs = () => p.$$("#commentTabs button").filter((b) => b.textContent !== "הכול").map((b) => b.textContent);
+  const counts = tabs().map((t) => Number(t.split(" · ").pop()));
+  ok(counts.includes(0), "one has nothing: " + tabs());
+  ok(counts.indexOf(0) > counts.findLastIndex((n) => n > 0), "and it stands after the others: " + tabs());
+  ok(p.$("#commentTabs button.emptyHere"), "looking fainter");
+  p.eval("setOption(OPTIONS.find(o=>o.key==='emptyComments'),'hide')");
+  await p.settle();
+  ok(!tabs().some((t) => t.endsWith(" · 0")), "hidden by the setting: " + tabs());
+  p.eval("setOption(OPTIONS.find(o=>o.key==='emptyComments'),'keep')");
+  await p.settle();
+  ok(tabs().some((t) => t.endsWith(" · 0")), "and in its place by the other choice");
+});
+test("a commentator opens as the text itself, in a new tab", async (p) => {
+  await p.openRef("יוד קי ג-ה");
+  p.key("F7");
+  await p.settle();
+  const b = p.$("#glosses .openAsMain");
+  ok(b, "each commentator has the button");
+  const tabs = p.$$(".tab").length,
+    title = b.closest(".readingBook").querySelector("h4").textContent;
+  p.click(b);
+  await p.settle();
+  ok(p.$$(".tab").length === tabs + 1, "a new tab");
+  ok(p.eval("current().label").startsWith(title.split(" ")[0]), "with the commentator: " + p.eval("current().label") + " / " + title);
+});
+test("the button of the left strip writes a note on the line being read", async (p) => {
+  await p.openRef("יוד קי ג-ה");
+  ok(p.$("#railL #railNote"), "the button stands in the left strip");
+  p.click("#railNote");
+  await p.settle();
+  ok(p.$(".noteForm textarea"), "the note opens");
+  ok(p.eval("draft.base.lid") === p.eval("current().ids[0]"), "on the line at the top: " + p.eval("draft.base.label"));
+  p.eval("draft=null;dialog.open&&dialog.close();current().line=1");
+  ok(p.eval("runCommand('noteOnPart')"), "also as a command, for the bars");
+  await p.settle();
+  ok(p.eval("draft.base.lid") === p.eval("current().ids[1]"), "on the line chosen");
+  p.eval("draft=null;dialog.open&&dialog.close()");
+  p.eval("prefs.tools.push('rail-note');apply()");
+  ok(p.$("#railNote").classList.contains("off"), "and it can be put away");
+});
+test("the right button opens a menu for the words and their line", async (p) => {
+  await p.openRef("יוד קי ג-ה");
+  const line = p.$$("section p")[1],
+    choose = () => p.eval("(p=>{const s=getSelection();s.removeAllRanges();const r=document.createRange();r.selectNodeContents(p);s.addRange(r)})(document.querySelectorAll('section p')[1])"),
+    items = () => p.$$("#menu button").map((b) => b.textContent);
+  choose();
+  line.dispatchEvent(new p.w.MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 50, clientY: 50 }));
+  ok(!p.$("#menu").hidden, "a menu opens");
+  for (const want of ["העתקה עם מראה מקום", "חיפוש המילים", "הערה על המילים", "מפרשים על השורה", "הערה על השורה", "פתיחת השורה בלשונית"])
+    ok(items().some((t) => t.startsWith(want)), "with " + want + ": " + items());
+  p.click(p.$$("#menu button").find((b) => b.textContent.startsWith("מפרשים על השורה")));
+  await p.settle();
+  ok(p.eval("current().expanded") && p.eval("current().line") === 1, "the commentaries on that line");
+  choose();
+  p.eval("showActs()");
+  p.click("#actsMore");
+  ok(items().some((t) => t.startsWith("הערה על השורה")), "the bar of words has them under ״עוד״");
+  p.eval("hideMenu();hideActs()");
+  p.eval("setOption(OPTIONS.find(o=>o.key==='rightMenu'),false);acts.replaceChildren()");
+  choose();
+  line.dispatchEvent(new p.w.MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
+  ok(p.$("#menu").hidden && p.$("#acts .ink") && !p.$("#actsMore"), "without the setting the bar of words, as before");
+});
+
+test("a second reference opens in a new tab with Ctrl+Enter", async (p) => {
+  await p.openRef("יוד קי ג-ה");
+  p.type("#q", "בק כג:");
+  await p.wait(30);
+  p.$("#q").dispatchEvent(new p.w.KeyboardEvent("keydown", { key: "Enter", code: "Enter", ctrlKey: true, bubbles: true, cancelable: true }));
+  await p.settle();
+  ok(p.$$(".tab").length === 2, "two tabs");
+  ok(p.$("article h2").textContent.includes("בבא קמא"), "the new tab shows the Gemara");
+});
+
+test("the word search without an index says what is missing", async (p) => {
+  p.key("f", { ctrlKey: true, shiftKey: true });
+  await p.settle();
+  const field = p.$("#searchField");
+  ok(field, "the search is open");
+  p.click('[data-mode="words"]');
+  field.value = "בדיקה";
+  field.form.dispatchEvent(new p.w.Event("submit", { bubbles: true, cancelable: true }));
+  await p.settle();
+  const text = (p.$("dialog[open]") || p.d.body).textContent;
+  ok(text.includes("אינדקס"), "the search says that the index is missing");
+});
+
+// Without the index of Otzaria the user's own books are still searched, and
+// the list says that only they were. The setting brings back the old way.
+async function searchWords(p, q) {
+  p.key("f", { ctrlKey: true, shiftKey: true });
+  await p.settle();
+  p.click('[data-mode="words"]');
+  const field = p.$("#searchField");
+  field.value = q;
+  field.form.dispatchEvent(new p.w.Event("submit", { bubbles: true, cancelable: true }));
+  await p.settle();
+  return p.$("dialog[open]") || p.d.body;
+}
+test("own books are searched without an index", async (p) => {
+  const box = await searchWords(p, "הנאה");
+  ok(box.querySelector(".ownOnly"), "the list says that only the own books were searched");
+  const results = [...box.querySelectorAll(".entry")].map((e) => e.textContent);
+  ok(results.some((t) => t.includes("שיעורים")), "the line of the own book is found: " + results);
+}, { files: { "שיעורים.txt": "# פתיחה\nדין הנאה מאיסורין\nשורה אחרת" } });
+test("the setting turns the search without an index off", async (p) => {
+  p.eval("prefs.ownSearch=false");
+  const box = await searchWords(p, "הנאה");
+  ok(!box.querySelector(".ownOnly"), "no list of own books");
+  ok(box.textContent.includes("אינדקס"), "the index is asked for, as before");
+}, { files: { "שיעורים.txt": "# פתיחה\nדין הנאה מאיסורין" } });
+
+// A PDF file with text is searched, and a line found in it is named by its
+// page. A scanned file is counted as having no text, and noted in the tree.
+const pdfs = { "mixed.pdf": { copy: "tests/data/pdf/mixed.pdf" }, "scanned.pdf": { copy: "tests/data/pdf/scanned.pdf" } };
+test("PDF files are searched by page", async (p) => {
+  const box = await searchWords(p, "בדף");
+  const results = [...box.querySelectorAll(".entry")].map((e) => e.textContent);
+  ok(results.length === 1 && results[0].includes("עמוד 3"), "one line, on page 3: " + results);
+  ok(box.textContent.includes("1 קובצי PDF סרוקים"), "the scanned file is counted");
+  p.eval("dialog.open&&dialog.close()");
+  // The tree as it lists books by name.
+  const r = await p.eval("call('titles',{q:'scanned'})");
+  const scanned = (r.books || []).find((b) => b[1] === "scanned");
+  ok(scanned, "the scanned file is found by its name");
+  const branch = p.eval("bookBranch")(scanned[0], scanned[1], scanned[2]);
+  ok(branch.querySelector(".bookNote")?.textContent === "ללא טקסט", "the tree notes the scanned file");
+}, { files: pdfs });
+// A damaged file that would bring down whoever reads it is read in another
+// run of the program, so the search goes on and finds the other files.
+test("a damaged PDF file does not stop the search", async (p) => {
+  const box = await searchWords(p, "בדף");
+  const results = [...box.querySelectorAll(".entry")].map((e) => e.textContent);
+  ok(results.length === 1 && results[0].includes("עמוד 3"), "the good file is still found: " + results);
+  ok(!p.proc.exitCode && p.proc.exitCode !== 0, "the program is still running");
+}, { files: { ...pdfs, "loop.pdf": { copy: "tests/data/pdf/cycle_xobject.pdf" }, "parent.pdf": { copy: "tests/data/pdf/cycle_parent.pdf" } } });
+test("the setting turns the reading of PDF files off", async (p) => {
+  p.eval("prefs.pdfText=false;save()");
+  await p.settle();
+  const box = await searchWords(p, "בדף");
+  ok(!box.querySelectorAll(".entry").length, "nothing is found in PDF files");
+}, { files: pdfs });
+
+// Each day the notes are kept as they were before the first change of that
+// day. The list shows what each backup holds, and bringing one back joins it
+// to the notes that are here.
+test("daily backups of the notes are listed and restored", async (p) => {
+  await p.openRef("יוד קי ג-ה");
+  const write = async (text) => {
+    p.eval("dialog.open&&dialog.close()");
+    p.key("m", { ctrlKey: true });
+    await p.settle();
+    const field = p.$(".noteForm textarea");
+    field.value = text;
+    field.dispatchEvent(new p.w.Event("input", { bubbles: true }));
+    p.click(".noteForm .primary");
+    await p.settle();
+  };
+  p.eval("localDay=()=>'2026-01-01'");
+  await write("הערה של אתמול");
+  p.eval("localDay=()=>'2026-01-02'");
+  await write("הערה של היום");
+  ok(p.eval("Object.values(prefs.notes)[0].text") === "הערה של היום", "the note was changed");
+  p.eval("allNotes()");
+  await p.settle();
+  const days = p.$$("button").find((b) => b.textContent.includes("גיבויים יומיים"));
+  ok(days, "the notes have a button for the daily backups");
+  p.click(days);
+  await p.settle();
+  const box = p.$('.dayBackup[data-day="2026-01-02"]');
+  ok(box, "the backup of the day is listed");
+  ok(box.textContent.includes("הערה של אתמול"), "it shows the note as it was");
+  ok(box.textContent.includes("2.1.2026"), "it is named by its day");
+  p.click([...box.querySelectorAll("button")].find((b) => b.textContent.includes("שחזור")));
+  await p.settle();
+  const text = p.eval("Object.values(prefs.notes)[0].text");
+  ok(text.includes("הערה של היום") && text.includes("הערה של אתמול"), "both texts are kept: " + text);
+});
+test("the setting hides the daily backups", async (p) => {
+  p.eval("prefs.dailyBackups=false;allNotes()");
+  await p.settle();
+  ok(!p.$$("button").some((b) => b.textContent.includes("גיבויים יומיים")), "no button");
+});
+
+// The source and its commentaries in two columns, as another way to read.
+// The opening words of a comment stand out, with a dash after them when the
+// text has none, and are marked where they stand in the source.
+const commented = `insert into book values(40,'מפרש בדיקה על שולחן ערוך');
+  insert into line values(400,40,1,'מפרש בדיקה, קי, ג','<b>שורת בדיקה</b> פירוש של המילים האלה'),
+    (401,40,2,'מפרש בדיקה, קי, ד','שורת בדיקה שנייה - הסבר בלי הדגשה');
+  insert into link values(1,400,3),(2,401,3);`;
+test("two columns: opening words stand out and are marked in the source", async (p) => {
+  await p.openRef("יוד קי ג-ה");
+  p.eval("setOption(OPTIONS.find(o=>o.key==='columns'),true)");
+  await p.settle();
+  p.eval("current().which='all';drawGlosses(current())");
+  await p.settle();
+  ok(p.d.body.classList.contains("columns") && p.d.body.classList.contains("side"), "the columns stand side by side");
+  ok(!p.$("#commentPane").hidden, "the commentaries are shown");
+  const head = p.$("#columnsHead");
+  ok(head && !head.hidden && head.textContent.includes("כל המפרשים ל"), "the commentaries have a title line");
+  const card = p.$('#glosses .gloss[data-place="400"]');
+  ok(card, "the comment is shown");
+  const opening = card.querySelector(".opening");
+  ok(opening && opening.textContent === "שורת בדיקה", "the bold opening words are set apart: " + opening?.textContent);
+  ok(opening.hasAttribute("data-dash"), "a dash follows them");
+  const style = p.w.getComputedStyle(opening),
+    rest = p.w.getComputedStyle(card.querySelector("p"));
+  ok(style.fontWeight !== rest.fontWeight && style.fontSize !== rest.fontSize, "the opening words look different from the explanation");
+  ok(card.querySelector("p").textContent.startsWith("שורת בדיקה פירוש"), "the text itself is not changed");
+  const second = p.$('#glosses .gloss[data-place="401"] .opening');
+  ok(second && second.textContent === "שורת בדיקה שנייה" && !second.hasAttribute("data-dash"), "an opening before a dash, without a second dash");
+  const links = p.eval("columnLinks.map(l=>[l.place,l.p.dataset.lid??[...l.p.parentNode.children].indexOf(l.p),l.to-l.from])");
+  ok(links.some((l) => l[0] === 400) && links.some((l) => l[0] === 401), "the opening words are marked in the source: " + JSON.stringify(links));
+  ok(p.eval("goToComment(401)"), "the comment of marked words can be brought into view");
+  ok(p.$("#columnsChoose") && p.$("#choose"), "the choice of commentators stays");
+  p.click("#columnsChoose");
+  ok(p.$("#commentPane").classList.contains("chooseOpen"), "it opens from its folded button");
+  p.eval("setOption(OPTIONS.find(o=>o.key==='columns'),false)");
+  await p.settle();
+  ok(!p.d.body.classList.contains("columns"), "switched off");
+  ok(!p.$("#glosses .opening") && !p.eval("columnLinks.length"), "the usual way again, nothing marked");
+}, { sql: commented });
+
+// The clean reading of the commentaries is on by default, and its setting
+// takes it away. (Its look is checked in Chromium, in tests/quiet.py.)
+test("two columns: the heading names the commentators that are shown", async (p) => {
+  await p.openRef("יוד קי ג-ה");
+  p.eval("setOption(OPTIONS.find(o=>o.key==='columns'),true)");
+  await p.settle();
+  const head = () => p.$("#columnsHead strong").textContent,
+    tabs = () => p.$$("#commentTabs button").filter((b) => b.textContent !== "הכול");
+  p.click(p.$$("#commentTabs button").find((b) => b.textContent === "הכול"));
+  await p.settle();
+  ok(head().startsWith("כל המפרשים"), "all of them: " + head());
+  p.click(tabs()[0]);
+  await p.settle();
+  const one = p.eval("shortName(selected(current())[0],current())");
+  ok(!head().includes("כל המפרשים") && head().startsWith(one + " · "), "one by name: " + head());
+  tabs()[1].dispatchEvent(new p.w.MouseEvent("click", { bubbles: true, ctrlKey: true }));
+  await p.settle();
+  ok(head().split(" · ")[0].split(", ").length === 2, "two by name: " + head());
+});
+test("the clean reading of the commentaries has a setting", async (p) => {
+  await p.openRef("יוד קי ג-ה");
+  ok(p.d.body.classList.contains("quietGlosses"), "on by default");
+  p.eval("setOption(OPTIONS.find(o=>o.key==='quietGlosses'),false)");
+  await p.settle();
+  ok(!p.d.body.classList.contains("quietGlosses"), "off with the setting");
+  p.key("F7");
+  await p.settle();
+  ok(p.$("#glosses .gloss .refs button"), "the links to the lines are still made");
+});
+
+// Three settings of the view: the word beside the sync icon, names on the
+// side strips, and one scroll for all the commentators. (Their look is
+// checked in Chromium, in tests/views.py.)
+test("settings of the view: sync word, strip names, one scroll", async (p) => {
+  await p.openRef("יוד קי ג-ה");
+  p.key("F7");
+  await p.settle();
+  const toggle = p.$("#glosses .followToggle");
+  ok(toggle && toggle.querySelector(".followWord"), "the sync word is kept beside the icon");
+  ok(toggle.title, "the icon has its title");
+  const set = (k, v) => p.eval(`setOption(OPTIONS.find(o=>o.key==='${k}'),${v})`);
+  ok(!p.d.body.classList.contains("followWords"), "only the icon by default");
+  set("followWords", true);
+  ok(p.d.body.classList.contains("followWords"), "the word with the setting");
+  const narrow = p.eval("stripWidth()");
+  set("railNames", true);
+  ok(p.d.body.classList.contains("railNames") && p.eval("stripWidth()") > narrow, "wider strips with names");
+  set("oneScroll", true);
+  ok(p.d.body.classList.contains("oneScroll"), "one scroll for all the commentators");
+});
+
+// Several commentators at once, as Shach and Taz: Ctrl with a press adds one
+// to those shown, and the setting makes a plain press do it. A commentator
+// can stand under the source instead of in the pane.
+test("several commentators at once, and one under the source", async (p) => {
+  await p.openRef("יוד קי ג-ה");
+  p.key("F7");
+  await p.settle();
+  const tabs = () => p.$$("#commentTabs button").filter((b) => b.textContent !== "הכול");
+  ok(tabs().length >= 2, "two commentators: " + tabs().map((b) => b.textContent));
+  const titles = () => [...new Set(p.$$("#glosses h4").map((h) => h.textContent))];
+  p.click(tabs()[0]);
+  await p.settle();
+  ok(titles().length === 1, "one commentator: " + titles());
+  tabs()[1].dispatchEvent(new p.w.MouseEvent("click", { bubbles: true, ctrlKey: true }));
+  await p.settle();
+  ok(titles().length === 2, "Ctrl adds the second: " + titles());
+  ok(tabs().filter((b) => b.classList.contains("chosen")).length === 2, "both tabs are marked");
+  tabs()[1].dispatchEvent(new p.w.MouseEvent("click", { bubbles: true, ctrlKey: true }));
+  await p.settle();
+  ok(titles().length === 1, "Ctrl again takes it away");
+  p.eval("prefs.multiComments=true");
+  p.click(tabs()[1]);
+  await p.settle();
+  ok(titles().length === 2, "with the setting a plain press adds");
+  const first = p.eval("selected(current())[0].title");
+  p.eval(`layout(current()).below=[${JSON.stringify(first)}];drawGlosses(current())`);
+  await p.settle();
+  ok(p.$("#belowSource .belowGroup h4")?.textContent === first, "it stands under the source");
+  ok(!titles().includes(first), "and not in the pane");
+  ok(p.$("#belowSource .gloss p"), "with its comments");
+  p.eval("layout(current()).below=[];drawGlosses(current())");
+  await p.settle();
+  ok(!p.$("#belowSource .belowGroup"), "back in the pane");
+});
+test("the choice of commentators sets where each one stands", async (p) => {
+  await p.openRef("יוד קי ג-ה");
+  p.key("F7");
+  await p.settle();
+  p.click("#choose");
+  await p.settle();
+  const places = p.$$("#panel select.commentPlace");
+  ok(places.length >= 2, "a place for each commentator");
+  places[0].value = "below";
+  places[0].dispatchEvent(new p.w.Event("change"));
+  p.click("#panel .primary");
+  await p.settle();
+  ok(p.eval("layout(current()).below.length") === 1, "the place is kept for the book");
+  ok(p.$("#belowSource .belowGroup"), "and the commentator stands under the source");
+});
+
+// Every command that the list of all commands (Ctrl+K) offers runs without an
+// error, with a source open, with the side strips (as most people have them)
+// and without them. A command may open a dialog or a pane; it is closed again
+// before the next one.
+for (const rails of [false, true])
+  test("every command in the list of all commands runs" + (rails ? ", with side strips" : ""), async (p) => {
+    await p.openRef("יוד קי ג-ה");
+    const names = p.eval("actions().map(a=>a[0])");
+    ok(names.length > 30, "the list has the commands");
+    const failed = [];
+    for (const name of names) {
+      // This one moves the tab out to a window of its own.
+      if (/לשונית לחלון נפרד/.test(name)) continue;
+      const before = p.errors.length;
+      try {
+        p.eval(`actions().find(a=>a[0]===${JSON.stringify(name)})?.[1]()`);
+        await p.settle();
+      } catch (e) {
+        failed.push(name + ": " + e.message);
+      }
+      if (p.errors.length > before) failed.push(name + ": " + p.errors.splice(before).join(" | "));
+      p.eval("dialog.open&&dialog.close();hideMenu()");
+      if (!p.eval("current()")) await p.openRef("יוד קי ג-ה");
+    }
+    ok(!failed.length, "no command fails:\n" + failed.join("\n"));
+  }, { rails });
+
+// With the legend of the marks open in a side strip, opening again a source
+// whose commentaries were shown used to stop half way: the legend counted the
+// commentaries before they had been read again.
+test("the classic top bar: hide, move, add a command, names", async (p) => {
+  p.eval("chooseShell('classic')");
+  await p.openRef("יוד קי ג-ה");
+  const bars = () => p.$$("#bar > button").map((b) => b.dataset.bar),
+    editor = () => p.$$("#panel .barEditor")[0],
+    row = (k) => editor().querySelector(`[data-item="${k}"]`),
+    change = (el, value) => {
+      if (value !== undefined) el.value = value;
+      el.dispatchEvent(new p.w.Event("change"));
+    };
+  ok(bars()[0] === "tree", "the bar begins with the tree: " + bars().slice(0, 3));
+  p.eval('settings("tools")');
+  await p.settle();
+  p.click(row("words").querySelector(".barMove"));
+  await p.settle();
+  ok(bars()[0] === "words" && bars()[1] === "tree", "the search moved before the tree: " + bars().slice(0, 3));
+  const show = row("tree").querySelector("input.switch");
+  show.checked = false;
+  change(show);
+  await p.settle();
+  ok(p.$('#bar [data-bar="tree"]').classList.contains("off"), "the tree button is put away");
+  change(editor().querySelector("select.barAdd"), "cmd:studySets");
+  p.click([...editor().querySelectorAll("button")].find((b) => b.textContent === "הוספה לסרגל"));
+  await p.settle();
+  const added = p.$('#bar [data-bar="cmd:studySets"]');
+  ok(added && added.textContent.includes("סדרי לימוד"), "a command became a button with its name");
+  p.eval("window.ran=[];const r0=runCommand;runCommand=(n)=>{ran.push(n);return true}");
+  p.click(added);
+  ok(p.eval("ran.join()") === "studySets", "the button runs its command");
+  p.eval("dialog.open&&dialog.close()");
+  ok(p.eval("JSON.stringify(prefs.barOrder.slice(0,2))") === '["words","tree"]', "the order is kept in the settings");
+  p.eval("prefs.barNames=true;apply()");
+  ok(p.eval("document.body.classList.contains('barNames')") && p.$('#bar [data-bar="copy"] .barName')?.textContent === "העתקה", "names beside the icons");
+  p.eval('settings("tools")');
+  await p.settle();
+  p.click(row("cmd:studySets").querySelector("button"));
+  await p.settle();
+  ok(!p.$('#bar [data-bar="cmd:studySets"]'), "the command is taken off the bar");
+  p.eval('resetOptions("tools");dialog.open&&dialog.close()');
+  await p.settle();
+  ok(bars()[0] === "tree" && !p.$('#bar [data-bar="tree"]').classList.contains("off"), "the reset brings the bar back");
+});
+test("the side strips: a pane moves to the other side and changes its place", async (p) => {
+  const strip = (el) => p.$$(`#${el} [data-view]`).map((b) => b.dataset.view),
+    editor = () => p.$$("#panel .barEditor")[1],
+    row = (v) => editor().querySelector(`[data-item="${v}"]`);
+  ok(strip("railL").includes("notes"), "the notes stand at the left: " + strip("railL"));
+  p.eval('settings("tools")');
+  await p.settle();
+  const where = row("notes").querySelector("select.railPlace");
+  where.value = "right";
+  where.dispatchEvent(new p.w.Event("change"));
+  await p.settle();
+  ok(strip("railR").includes("notes") && !strip("railL").includes("notes"), "now at the right: " + strip("railR"));
+  ok(p.eval('sideOf("notes")') === "right", "and its pane opens there");
+  p.click(row("search").querySelector(".barMove"));
+  await p.settle();
+  ok(strip("railR")[0] === "search", "the search comes first: " + strip("railR"));
+  const show = row("ink").querySelector("input.switch");
+  show.checked = false;
+  show.dispatchEvent(new p.w.Event("change"));
+  await p.settle();
+  ok(p.$('.rail [data-view="ink"]').classList.contains("off"), "a pane's icon is put away");
+  p.eval("dialog.open&&dialog.close();prefs.rails=true;apply();placeSides();pressView('notes')");
+  await p.settle();
+  ok(p.eval("openView('right')") === "notes", "the notes pane opens at the right");
+  p.eval('resetOptions("tools");dialog.open&&dialog.close()');
+  await p.settle();
+  ok(strip("railL").includes("notes") && strip("railR")[0] === "books", "the reset puts them back");
+  ok(p.eval("openView('right')") !== "notes", "and the pane that moved is closed");
+});
+test("the legend in a side strip follows a source opened again", async (p) => {
+  await p.openRef("יוד קי ג-ה");
+  p.key("F7");
+  await p.settle();
+  ok(p.eval("current().expanded"), "the commentaries are shown");
+  p.eval("legend()");
+  await p.settle();
+  ok(p.eval("viewing('legend')"), "the legend is open beside the text");
+  p.eval("show(-1)");
+  await p.settle();
+  await p.openRef("יוד קי ג-ה");
+  ok(p.$$("section p").length === 3, "the source is open again");
+  ok(p.eval("viewing('legend')"), "the legend is still open");
+  ok(!p.$("#commentPane").hidden, "the commentaries are shown again");
+}, { rails: true });
+
+// Every command can be run by its id, without the interface, and the list of
+// all commands is built from the same list.
+test("every command runs by its id", async (p) => {
+  await p.openRef("יוד קי ג-ה");
+  const ids = p.eval("COMMANDS.map(c=>c.id)");
+  ok(new Set(ids).size === ids.length, "each id once");
+  ok(p.eval("actions().filter(a=>COMMANDS.some(c=>c.label===a[0])).length") === p.eval("commandsNow().length"), "the list of all commands holds them");
+  const failed = [];
+  for (const name of ids) {
+    if (name === "toWindow") continue;
+    const before = p.errors.length;
+    try {
+      ok(p.eval(`runCommand(${JSON.stringify(name)})`), name + " can run with a source open");
+      await p.settle();
+    } catch (e) {
+      failed.push(name + ": " + e.message);
+    }
+    if (p.errors.length > before) failed.push(name + ": " + p.errors.splice(before).join(" | "));
+    p.eval("dialog.open&&dialog.close();hideMenu()");
+    if (!p.eval("current()")) await p.openRef("יוד קי ג-ה");
+  }
+  ok(!failed.length, "no command fails:\n" + failed.join("\n"));
+  p.eval("show(-1)");
+  await p.settle();
+  ok(p.eval("runCommand('togglePane')") === false, "a command of a source does not run without one");
+});
+
+// The key shown beside a command in the list of all commands is the key that
+// runs it: each bound command is run by pressing its key.
+test("the key of each command runs that command", async (p) => {
+  await p.openRef("יוד קי ג-ה");
+  const bound = p.eval("COMMANDS.filter(c=>c.bound).map(c=>[c.id,c.keys])");
+  ok(bound.length >= 10, "the commands have their keys");
+  const wrong = [];
+  for (const [name, keys] of bound) {
+    p.eval(`window.ran=null;COMMANDS.find(c=>c.id==='${name}').realRun??=COMMANDS.find(c=>c.id==='${name}').run;COMMANDS.find(c=>c.id==='${name}').run=()=>window.ran='${name}'`);
+    const parts = keys.split("+"),
+      key = parts.pop();
+    p.$("article").focus?.();
+    p.d.body.dispatchEvent(new p.w.KeyboardEvent("keydown", {
+      key, code: key.length === 1 ? "Key" + key.toUpperCase() : key,
+      ctrlKey: parts.includes("Ctrl"), shiftKey: parts.includes("Shift"), altKey: parts.includes("Alt"),
+      bubbles: true, cancelable: true,
+    }));
+    if (p.eval("window.ran") !== name) wrong.push(keys + " → " + p.eval("window.ran") + " instead of " + name);
+    p.eval(`COMMANDS.find(c=>c.id==='${name}').run=COMMANDS.find(c=>c.id==='${name}').realRun`);
+  }
+  ok(!wrong.length, wrong.join(", "));
+});
+
+// The same for the menus in the header: each item is pressed once.
+test("every item of the header menus runs", async (p) => {
+  await p.openRef("יוד קי ג-ה");
+  const failed = [];
+  for (const trigger of ["#shelfMenu", "#tabMenu", "#viewMenu"]) {
+    const count = (await p.menu(trigger)).length;
+    p.eval("hideMenu()");
+    ok(count > 2, trigger + " has items");
+    for (let i = 0; i < count; i++) {
+      const items = await p.menu(trigger);
+      const item = items[i];
+      if (!item) continue;
+      const label = item.textContent;
+      if (/לחלון נפרד/.test(label)) continue;
+      const before = p.errors.length;
+      try {
+        p.click(item);
+        await p.settle();
+      } catch (e) {
+        failed.push(trigger + " " + label + ": " + e.message);
+      }
+      if (p.errors.length > before) failed.push(trigger + " " + label + ": " + p.errors.splice(before).join(" | "));
+      p.eval("dialog.open&&dialog.close();hideMenu()");
+      if (!p.eval("current()")) await p.openRef("יוד קי ג-ה");
+    }
+  }
+  ok(!failed.length, "no menu item fails:\n" + failed.join("\n"));
+});
+
+test("the settings open on every page of theirs", async (p) => {
+  const tabs = p.eval("[...new Set(OPTIONS.map(o=>o.tab).filter(Boolean))]");
+  ok(tabs.length > 2, "settings have pages");
+  for (const t of tabs) {
+    p.eval(`settings(${JSON.stringify(t)})`);
+    await p.settle();
+    ok(p.eval("dialog.open") || p.$("#rightBody:not([hidden]), #leftBody:not([hidden])"), "settings " + t + " are shown");
+    p.eval("dialog.open&&dialog.close()");
+  }
+});
+
+function withFiles(files, sql) {
+  const tmp = profile(sql);
+  if (Object.keys(files).length) ownFolder(tmp, files);
+  return tmp;
+}
+
+(async () => {
+  const only = process.argv[2];
+  let failed = 0,
+    ran = 0;
+  for (const t of tests) {
+    if (only && !t.name.includes(only)) continue;
+    ran++;
+    let p;
+    try {
+      p = await open(t.options.files || t.options.sql ? { ...t.options, tmp: withFiles(t.options.files || {}, t.options.sql) } : t.options);
+      await t.fn(p);
+      await p.settle();
+      if (p.errors.length) throw new Error("the page threw:\n" + p.errors.join("\n"));
+      console.log("ok   " + t.name);
+    } catch (e) {
+      failed++;
+      console.log("FAIL " + t.name + "\n     " + String(e.message).split("\n").join("\n     "));
+    } finally {
+      p?.close();
+    }
+  }
+  console.log(`${ran - failed} of ${ran} interface tests passed in the simulated page`);
+  process.exit(failed || !ran ? 1 : 0);
+})();

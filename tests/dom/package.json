@@ -1,0 +1,7 @@
+{
+  "name": "iyun-dom-tests",
+  "private": true,
+  "description": "Interface tests in a simulated page (jsdom), with the real engine behind it",
+  "scripts": { "test": "node run.js" },
+  "devDependencies": { "jsdom": "26.1.0" }
+}

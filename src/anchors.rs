@@ -10,6 +10,17 @@ static ATTR: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r#"(?i)\sdata-(commentator|order|label)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))"#)
         .unwrap()
 });
+/// The opening words of a comment, when the library writes them in bold at its
+/// head, as many books do with the dibur hamatchil.
+pub fn bold_opening(html: &str) -> Option<String> {
+    static BOLD: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
+        regex::Regex::new(r"(?is)^\s*(?:<(?:span|p|div)\b[^>]*>\s*)*<(?:b|strong)\b[^>]*>(.*?)</(?:b|strong)\s*>").unwrap()
+    });
+    let inner = BOLD.captures(html)?.get(1)?.as_str();
+    let text = decode(inner).0.trim().to_string();
+    let words = text.split_whitespace().count();
+    (words > 0 && words <= 15).then_some(text)
+}
 pub fn decode(html: &str) -> (String, Vec<Value>) {
     if !html.contains('<') {
         return (
@@ -101,4 +112,16 @@ pub fn decode(html: &str) -> (String, Vec<Value>) {
         a["at"] = json!(i.saturating_sub(offset).min(limit))
     }
     (text, anchors)
+}
+
+#[cfg(test)]
+mod opening_tests {
+    use super::bold_opening;
+    #[test]
+    fn opening_words_in_bold() {
+        assert_eq!(bold_opening("<b>שלפינהו</b> - דלא סבירא ליה").as_deref(), Some("שלפינהו"));
+        assert_eq!(bold_opening(" <span><strong>עיר חדשה</strong> מודדין</span>").as_deref(), Some("עיר חדשה"));
+        assert_eq!(bold_opening("דלא <b>סבירא</b> ליה"), None);
+        assert_eq!(bold_opening("בלי הדגשה"), None);
+    }
 }

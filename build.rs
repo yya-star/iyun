@@ -11,7 +11,33 @@ fn sdk_rc() -> Option<std::path::PathBuf> {
     found.sort();
     found.pop()
 }
+/// The page of the window, from the files listed in src/page.txt.
+fn page() {
+    let src = std::path::Path::new("src");
+    let read = |name: &str| {
+        println!("cargo:rerun-if-changed=src/{name}");
+        std::fs::read_to_string(src.join(name)).unwrap_or_else(|e| panic!("src/{name}: {e}"))
+    };
+    let (mut style, mut logic) = (String::new(), String::new());
+    for line in read("page.txt").lines() {
+        let line = line.split('#').next().unwrap_or("").trim();
+        if line.is_empty() {
+            continue;
+        }
+        match line.split_once(':').map(|(k, v)| (k.trim(), v.trim())) {
+            Some(("style", name)) => style += &read(name),
+            Some(("logic", name)) => logic += &read(name),
+            _ => panic!("src/page.txt: unknown line {line}"),
+        }
+    }
+    let html = read("ui.html");
+    assert!(html.matches("/*STYLE*/").count() == 1 && html.matches("/*LOGIC*/").count() == 1);
+    let html = html.replace("/*STYLE*/", &style).replace("/*LOGIC*/", &logic);
+    let out = std::path::PathBuf::from(std::env::var_os("OUT_DIR").unwrap()).join("page.html");
+    std::fs::write(out, html).unwrap();
+}
 fn main() {
+    page();
     println!("cargo:rerun-if-changed=icon.ico");
     println!("cargo:rerun-if-changed=icon.rc");
     if std::env::var("TARGET").as_deref() == Ok("x86_64-pc-windows-msvc") {

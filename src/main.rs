@@ -13,6 +13,7 @@ mod own;
 #[cfg(windows)]
 mod paper;
 mod parser;
+mod pdf;
 mod rambam;
 #[cfg(any(windows, test))]
 mod search_worker;
@@ -29,13 +30,54 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 /// Whether the size and place of the window are written down.
 static KEEP: AtomicBool = AtomicBool::new(true);
+/// Set when the engine answers tests over standard input. Then it shows no
+/// file dialog and starts no window or other program: a dialog that nobody
+/// sees would hold the tests forever, and a test must not open programs on
+/// the computer of whoever runs it.
+pub static TESTING: AtomicBool = AtomicBool::new(false);
+/// Whether the text of PDF files of the user's own is read, as the setting
+/// says. Off, such files open in another program, as before.
+pub static PDF_TEXT: AtomicBool = AtomicBool::new(true);
+/// A file dialog of Windows, which under test answers as if cancelled.
+#[cfg(windows)]
+struct Dialog(Option<rfd::FileDialog>);
+#[cfg(windows)]
+impl Dialog {
+    fn new() -> Self {
+        Self((!TESTING.load(Relaxed)).then(rfd::FileDialog::new))
+    }
+    fn set_file_name(self, name: &str) -> Self {
+        Self(self.0.map(|d| d.set_file_name(name)))
+    }
+    fn add_filter(self, name: &str, ext: &[&str]) -> Self {
+        Self(self.0.map(|d| d.add_filter(name, ext)))
+    }
+    fn save_file(self) -> Option<PathBuf> {
+        self.0?.save_file()
+    }
+    fn pick_file(self) -> Option<PathBuf> {
+        self.0?.pick_file()
+    }
+    fn pick_folder(self) -> Option<PathBuf> {
+        self.0?.pick_folder()
+    }
+}
 /// A window which was opened from another one, for one source.
 fn asked_to_open() -> Option<String> {
     let mut args = std::env::args().skip(1);
     (args.next()? == "--open").then(|| args.next()).flatten()
 }
-fn config() -> PathBuf {
+/// %APPDATA%. The tests of the engine have a folder of their own instead, so
+/// that they never read or write the settings, notes or index of whoever runs
+/// them.
+pub fn appdata() -> PathBuf {
+    #[cfg(test)]
+    return tests::appdata();
+    #[cfg(not(test))]
     PathBuf::from(std::env::var_os("APPDATA").unwrap_or_default())
+}
+fn config() -> PathBuf {
+    appdata()
         .join("Iyun")
         .join("library.txt")
 }
@@ -44,7 +86,7 @@ fn discover() -> Vec<PathBuf> {
     if let Ok(t) = std::fs::read_to_string(config()) {
         v.push(PathBuf::from(t.trim()))
     }
-    let root = PathBuf::from(std::env::var_os("APPDATA").unwrap_or_default()).join("otzaria");
+    let root = appdata().join("otzaria");
     for (file, k) in [
         ("otzaria_capabilities.json", "libraryDbPath"),
         ("shared_preferences.json", "flutter.key-library-path"),
@@ -124,6 +166,7 @@ impl App {
                     return Ok(json!({}));
                 };
                 KEEP.store(prefs["place"] != false, Relaxed);
+                PDF_TEXT.store(prefs["pdfText"] != false, Relaxed);
                 if op == "changed" {
                     return Ok(json!({"prefs":prefs}));
                 }
@@ -131,14 +174,24 @@ impl App {
                     json!({"prefs":prefs,"commentators":marks::table(),"open":asked_to_open()}),
                 );
             }
+            // The daily backups of the notes, and one of them to restore.
+            Some("days") => {
+                return Ok(storage::list_days(&config().with_file_name("preferences.json")));
+            }
+            Some("day") => {
+                let file = config().with_file_name("preferences.json");
+                return Ok(json!({"data":storage::read_day(&file, msg["day"].as_str().unwrap_or(""))?}));
+            }
             Some("recover") => {
                 let file = config().with_file_name("preferences.json");
                 return Ok(json!({"prefs":self.store.recover(&file)?}));
             }
             Some("save") => {
                 let file = config().with_file_name("preferences.json");
-                let result = self.store.save(&file, &msg["prefs"])?;
+                let today = msg["today"].as_str().unwrap_or("");
+                let result = self.store.save(&file, &msg["prefs"], today)?;
                 let keep = msg["prefs"]["place"] != false;
+                PDF_TEXT.store(msg["prefs"]["pdfText"] != false, Relaxed);
                 if KEEP.swap(keep, Relaxed) && !keep {
                     let _ = std::fs::remove_file(file.with_file_name("window.json"));
                 }
@@ -148,7 +201,7 @@ impl App {
                 let text = msg["text"].as_str().ok_or("אין מה לשמור")?;
                 let name = msg["name"].as_str().unwrap_or("iyun.json");
                 #[cfg(windows)]
-                if let Some(path) = rfd::FileDialog::new().set_file_name(name).save_file() {
+                if let Some(path) = Dialog::new().set_file_name(name).save_file() {
                     std::fs::write(&path, text)?;
                     return Ok(json!({"saved":path}));
                 }
@@ -158,7 +211,7 @@ impl App {
             }
             Some("import") => {
                 #[cfg(windows)]
-                if let Some(path) = rfd::FileDialog::new()
+                if let Some(path) = Dialog::new()
                     .add_filter("עיון", &["json"])
                     .pick_file()
                 {
@@ -179,7 +232,7 @@ impl App {
             }
             Some("wordsPlace") => {
                 #[cfg(windows)]
-                if let Some(dir) = rfd::FileDialog::new().pick_folder() {
+                if let Some(dir) = Dialog::new().pick_folder() {
                     self.words.choose(&dir)?;
                     return Ok(json!({"ok":true}));
                 }
@@ -194,7 +247,7 @@ impl App {
                     msg["justify"].as_bool().unwrap_or(false),
                 );
                 #[cfg(windows)]
-                if let Some(path) = rfd::FileDialog::new()
+                if let Some(path) = Dialog::new()
                     .add_filter("Word", &["docx"])
                     .set_file_name(msg["name"].as_str().unwrap_or("iyun.docx"))
                     .save_file()
@@ -211,7 +264,7 @@ impl App {
             Some("ktav") => {
                 let text = msg["text"].as_str().ok_or("אין מה לשמור")?;
                 #[cfg(windows)]
-                if let Some(path) = rfd::FileDialog::new()
+                if let Some(path) = Dialog::new()
                     .add_filter("רושם", &["ktav"])
                     .set_file_name(msg["name"].as_str().unwrap_or("iyun.ktav"))
                     .save_file()
@@ -227,7 +280,7 @@ impl App {
             // Only the place is chosen here. The window itself writes the page.
             Some("pdf") => {
                 #[cfg(windows)]
-                if let Some(path) = rfd::FileDialog::new()
+                if let Some(path) = Dialog::new()
                     .add_filter("PDF", &["pdf"])
                     .set_file_name(msg["name"].as_str().unwrap_or("iyun.pdf"))
                     .save_file()
@@ -293,13 +346,17 @@ impl App {
             Some("browse") => {
                 let cat = msg["cat"].as_i64();
                 if let Some(cat) = cat.filter(|c| *c < 0) {
-                    return self.own.as_ref().ok_or("אין ספרים אישיים")?.browse(Some(cat));
+                    let own = self.own.as_ref().ok_or("אין ספרים אישיים")?;
+                    let mut v = own.browse(Some(cat))?;
+                    own.note_scanned(&mut v);
+                    return Ok(v);
                 }
                 let mut v = self.shelf()?.browse(cat)?;
                 if cat.is_none() {
                     self.refresh_own();
                     if let Some(own) = self.own.as_ref().filter(|o| o.own_count() > 0) {
                         let mut more = own.browse(None)?;
+                        own.note_scanned(&mut more);
                         for k in ["cats", "books"] {
                             if let (Some(l), Some(m)) = (v[k].as_array_mut(), more[k].as_array_mut())
                             {
@@ -315,6 +372,7 @@ impl App {
                 if let Some(own) = &self.own {
                     // The user's own come first. There are few of them.
                     let mut more = own.search_titles(q);
+                    own.note_scanned(&mut more);
                     let n = v["total"].as_u64().unwrap_or(0) + more["total"].as_u64().unwrap_or(0);
                     if let (Some(l), Some(m)) = (v["books"].as_array_mut(), more["books"].as_array_mut())
                     {
@@ -331,7 +389,7 @@ impl App {
                     let _ = std::fs::remove_file(own::chosen_file());
                 } else if msg["ask"] != true {
                     #[cfg(windows)]
-                    match rfd::FileDialog::new().pick_folder() {
+                    match Dialog::new().pick_folder() {
                         Some(dir) => {
                             let file = own::chosen_file();
                             std::fs::create_dir_all(file.parent().unwrap())?;
@@ -385,6 +443,9 @@ impl App {
             }
             // Another window of this program, with one source open in it.
             Some("window") => {
+                if TESTING.load(Relaxed) {
+                    return Ok(json!({"ok":true}));
+                }
                 std::process::Command::new(std::env::current_exe()?)
                     .args(["--open", q])
                     .spawn()?;
@@ -469,7 +530,7 @@ impl App {
             }
             Some("pick") => {
                 #[cfg(windows)]
-                if let Some(path) = rfd::FileDialog::new()
+                if let Some(path) = Dialog::new()
                     .add_filter("Otzaria", &["db"])
                     .pick_file()
                 {
@@ -894,12 +955,22 @@ impl App {
         v
     }
 }
+/// The page of the window, put together by build.rs from src/page.txt.
+const PAGE: &str = include_str!(concat!(env!("OUT_DIR"), "/page.html"));
 /// Line-based access to the engine, for tests. Not part of release builds.
+/// `--page` writes the page that the window shows, so that the tests check
+/// the very same page.
 #[cfg(any(not(windows), debug_assertions))]
 fn serve() -> bool {
+    if std::env::args().nth(1).as_deref() == Some("--page") {
+        use std::io::Write;
+        let _ = std::io::stdout().write_all(PAGE.as_bytes());
+        return true;
+    }
     if std::env::args().nth(1).as_deref() != Some("--ipc") {
         return false;
     }
+    TESTING.store(true, Relaxed);
     let mut app = App::default();
     use std::io::BufRead;
     for line in std::io::stdin().lock().lines().map_while(Result::ok) {
@@ -909,7 +980,7 @@ fn serve() -> bool {
 }
 #[cfg(not(windows))]
 fn main() {
-    if serve() {
+    if pdf::serve() || serve() {
         return;
     }
     let mut app = App::default();
@@ -1022,6 +1093,9 @@ fn main() {
         event_loop::{ControlFlow, EventLoopBuilder},
         window::WindowBuilder,
     };
+    if pdf::serve() {
+        return;
+    }
     #[cfg(debug_assertions)]
     if serve() {
         return;
@@ -1056,7 +1130,7 @@ fn main() {
         }
     });
     let window = WindowBuilder::new()
-        .with_title("עיון 1.9")
+        .with_title("עיון 2.0")
         .with_inner_size(LogicalSize::new(1080., 760.))
         .with_min_inner_size(LogicalSize::new(550., 475.))
         .with_visible(false)
@@ -1072,25 +1146,7 @@ fn main() {
         .with_document_title_changed_handler(move |t| {
             let _ = naming.send_event(json!({ "title": t }).to_string());
         })
-        .with_html(
-            include_str!("ui.html")
-                .replace(
-                    "/*STYLE*/",
-                    concat!(include_str!("style.css"), include_str!("shells.css")),
-                )
-                .replace(
-                    "/*LOGIC*/",
-                    concat!(
-                        include_str!("ui.js"),
-                        include_str!("reading.js"),
-                        include_str!("look.js"),
-                        include_str!("shells.js"),
-                        include_str!("roshem.js"),
-                        include_str!("week.js"),
-                        include_str!("more.js")
-                    ),
-                ),
-        )
+        .with_html(PAGE)
         .with_navigation_handler(|u| u == "about:blank" || u.starts_with("data:text/html"))
         .with_ipc_handler(move |req| {
             if req.body() == "reading-saved" {
