@@ -172,6 +172,12 @@ function makeRails() {
   n.setAttribute("aria-label", "הערה על הקטע הנוכחי");
   n.append(node("span", "הערה על הקטע הנוכחי", "railTip"), node("span", "הערה", "railName"));
   b.after(n);
+  // All the settings, always at the foot of the right strip.
+  const all = button("", () => settings(), "tune");
+  all.id = "railSettings";
+  all.setAttribute("aria-label", "כל ההגדרות");
+  all.append(node("span", "כל ההגדרות", "railTip"), node("span", "הגדרות", "railName"));
+  id("railR").append(all);
   arrangeRails();
 }
 function openBooks() {

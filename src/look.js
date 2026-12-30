@@ -129,6 +129,7 @@ function applyTheme() {
   for (const b of document.querySelectorAll(".rail [data-view]"))
     b.classList.toggle("off", prefs.tools.includes("rail-" + b.dataset.view));
   id("railNote")?.classList.toggle("off", prefs.tools.includes("rail-note"));
+  id("railSettings")?.classList.toggle("off", prefs.tools.includes("rail-settings"));
 }
 setInterval(() => {
   if (prefs.auto !== "off" && document.body.dataset.theme !== themeName()) apply();
@@ -256,6 +257,7 @@ const OPTIONS = [
   ["columns", "screen", "מקור ומפרשים בשני טורים", "המקור מימין וכל המפרשים משמאל, כל טור בגלילה משלו, דיבור המתחיל מודגש והמילים שלו מסומנות במקור", null, { after: "columns" }],
   ["barNames", "tools", "שמות ליד הסמלים בסרגל העליון", "בממשק הקלאסי. כך קל יותר למצוא כל כפתור", null, { after: "bars" }],
   ["railNames", "screen", "סרגלי צד עם שמות", "שם קצר מתחת לכל סמל בסרגלי הצד", null, { after: "sides" }],
+  ["smallRails", "screen", "סרגלי צד צרים יותר", "סמלים קטנים יותר, ועוד מקום לטקסט. עובד גם עם השמות", null, { after: "sides" }],
   ["rails", "screen", "סרגלי צד", "פס סמלים שפותח חלוניות לצד הטקסט", null, { after: "sides" }],
   ["status", "screen", "שורת מיקום בתחתית", "הסעיף שבו עומדים, מעבר לסעיף אחר וגודל האותיות", null, { after: "status", isNew: 1 }],
   ["daily", "screen", "הדף היומי בדף הבית", "", null, { isNew: 1 }],

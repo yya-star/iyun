@@ -2203,6 +2203,13 @@ body[data-tone="dark"] .ink3 {
   color: var(--accent);
   background: color-mix(in srgb, var(--accent) 15%, transparent);
 }
+/* At the foot of the strip. The cards interface has a button of its own. */
+.rail #railSettings {
+  margin-top: auto;
+}
+[data-shell="cards"] #railSettings {
+  display: none;
+}
 .railTip {
   position: absolute;
   right: calc(100% + 8px);
@@ -3490,6 +3497,45 @@ body.railNames:not([data-shell="cards"]) .railName {
   display: block;
   font-size: 11.5px;
   line-height: 1.2;
+}
+/* Narrower side strips (settings: סרגלי צד צרים יותר). The widths stand also
+   in stripWidth(). */
+body.smallRails:not([data-shell="cards"]) .rail {
+  width: 30px;
+  gap: 3px;
+  padding: 6px 3px;
+}
+body.smallRails:not([data-shell="cards"]) .rail button {
+  width: 24px;
+  height: 24px;
+}
+body.smallRails .rail button svg {
+  width: 15px;
+  height: 15px;
+}
+body.smallRails.railNames:not([data-shell="cards"]) .rail {
+  width: 50px;
+}
+body.smallRails.railNames:not([data-shell="cards"]) .rail button {
+  width: 44px;
+  height: auto;
+  min-height: 32px;
+  padding: 2px 0;
+}
+body.smallRails.railNames:not([data-shell="cards"]) .railName {
+  font-size: 10.5px;
+}
+@media (min-width: 940px) {
+  body.smallRails[data-shell="cards"] .rail {
+    width: 66px;
+    padding-inline: 2px;
+  }
+}
+@media (min-height: 761px) {
+  body.smallRails[data-shell="cards"] .rail button {
+    min-height: 43px;
+    padding: 3px 1px;
+  }
 }
 /* All the commentators one after another, with one scroll for all of them
    (settings: כל המפרשים בגלילה אחת). */

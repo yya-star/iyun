@@ -265,6 +265,20 @@ test("the button of the left strip writes a note on the line being read", async 
   p.eval("prefs.tools.push('rail-note');apply()");
   ok(p.$("#railNote").classList.contains("off"), "and it can be put away");
 });
+test("all the settings open from the foot of the right strip", async (p) => {
+  await p.openRef("יוד קי ג-ה");
+  p.eval("prefs.rails=true;restoreSides()");
+  ok(p.$("#railR").lastElementChild.id === "railSettings", "the last button of the right strip");
+  p.click("#railSettings");
+  await p.settle();
+  ok(p.eval("dialog.open") && p.$("#panel .opt"), "the settings open");
+  p.eval("settings('tools')");
+  const row = p.$('.barRow[data-item="settings"] input');
+  row.checked = false;
+  row.dispatchEvent(new p.w.Event("change", { bubbles: true }));
+  ok(p.$("#railSettings").classList.contains("off"), "and it can be put away");
+  p.eval("dialog.close()");
+});
 test("the right button opens a menu for the words and their line", async (p) => {
   await p.openRef("יוד קי ג-ה");
   const line = p.$$("section p")[1],

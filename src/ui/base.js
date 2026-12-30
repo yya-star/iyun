@@ -109,6 +109,7 @@ let prefs = {
   quietGlosses: true,
   followWords: false,
   railNames: false,
+  smallRails: false,
   oneScroll: false,
   multiComments: false,
   barNames: false,
