@@ -1165,6 +1165,22 @@ test("two books of one name are offered apart, and each one opens", async (p) =>
   eq(texts.sort().join("|"), "של הראשון|של השני", "each choice opens its own book");
 }, { sql: "insert into book values(40,'ספר כפול'),(41,'ספר כפול');insert into line values(400,40,1,null,'של הראשון'),(401,41,1,null,'של השני');" });
 
+test("a scroll does not write the personal file at once, and leaving the window does", async (p) => {
+  await p.openRef("יוד קי ג-ה");
+  p.eval("flushSession()");
+  await p.settle();
+  p.eval("window.saves = 0; const ask = call; call = (op, m) => { if (op === 'save') saves++; return ask(op, m); }");
+  p.eval("Object.defineProperty(window, 'scrollY', { value: 500, configurable: true })");
+  p.w.dispatchEvent(new p.w.Event("scroll"));
+  await p.wait(700);
+  await p.settle();
+  eq(p.eval("saves"), 0, "nothing was written while reading on");
+  p.w.dispatchEvent(new p.w.Event("blur"));
+  await p.settle();
+  eq(p.eval("saves"), 1, "the place is kept when the window is left");
+  eq(p.eval("prefs.last.tabs[0].y"), 500, "with where the reading stood");
+});
+
 test("the legend in a side strip follows a source opened again", async (p) => {
   await p.openRef("יוד קי ג-ה");
   p.key("F7");

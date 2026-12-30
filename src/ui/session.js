@@ -26,12 +26,19 @@ window.addEventListener("mouseup", (e) => {
 let guest = false,
   session = null,
   sessionTimer;
+// The sooner of two times asked for is kept, so that a long wait after a
+// scroll does not put off what a change of tab asked to keep soon.
+let sessionDue = 0;
 function remember(wait = 300) {
+  const due = Date.now() + wait;
+  if (sessionDue && sessionDue <= due) return;
   clearTimeout(sessionTimer);
+  sessionDue = due;
   sessionTimer = setTimeout(flushSession, wait);
 }
 function flushSession() {
   clearTimeout(sessionTimer);
+  sessionDue = 0;
   if (guest || restoringSet || storageError || !prefs.keep || !tabs.length) return;
   // Pinned tabs alone, as they came back, do not push out the last sources.
   if (session?.tabs.some((t) => !t.pinned) && tabs.every((t) => t.stub)) return;
@@ -47,7 +54,10 @@ function flushSession() {
 }
 window.addEventListener("blur", flushSession);
 window.addEventListener("pagehide", flushSession);
-window.addEventListener("scroll", () => remember(220));
+// Keeping the place writes the whole personal file, with all the notes. After
+// a scroll it waits some seconds; leaving the window or closing it keeps at once.
+const SCROLL_KEEP = 5000;
+window.addEventListener("scroll", () => remember(SCROLL_KEEP));
 function drawSession() {
   const box = id("session");
   box.replaceChildren();

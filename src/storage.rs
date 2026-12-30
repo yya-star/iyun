@@ -121,11 +121,26 @@ fn validate(v: &Value) -> Result<()> {
     }
     Ok(())
 }
+/// The file as it is. Another window that is writing it, or a program that
+/// checks files, may hold it for a moment: a few tries, a moment apart, before
+/// it is said that it can not be read.
+fn bytes(path: &Path) -> std::io::Result<Vec<u8>> {
+    let mut tries = 0;
+    loop {
+        match fs::read(path) {
+            Err(e) if e.kind() != ErrorKind::NotFound && tries < 5 => {
+                tries += 1;
+                std::thread::sleep(std::time::Duration::from_millis(40));
+            }
+            done => return done,
+        }
+    }
+}
 fn read(path: &Path) -> Result<Value> {
-    let data = match fs::read(path) {
+    let data = match bytes(path) {
         Ok(bytes) => bytes,
         // The file is gone, but not what was kept of it.
-        Err(e) if e.kind() == ErrorKind::NotFound => match fs::read(path.with_extension("bak")) {
+        Err(e) if e.kind() == ErrorKind::NotFound => match bytes(&path.with_extension("bak")) {
             Ok(bytes) => bytes,
             Err(e) if e.kind() == ErrorKind::NotFound => return Ok(json!({})),
             Err(e) => return Err(e.into()),
@@ -286,6 +301,25 @@ impl Store {
 #[cfg(test)]
 mod tests {
     use super::*;
+    /// A file that can not be read for a moment is not taken for a damaged one.
+    #[test]
+    fn a_file_held_for_a_moment_is_read() {
+        let dir = std::env::temp_dir().join(format!("iyun-held-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        let file = dir.join("preferences.json");
+        // A folder in its place can not be read as a file, as a held file can not.
+        fs::create_dir_all(&file).unwrap();
+        let later = file.clone();
+        let free = std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(60));
+            fs::remove_dir(&later).unwrap();
+            fs::write(&later, r#"{"notes":{"x":{"text":"a"}}}"#).unwrap();
+        });
+        let got = read(&file).map_err(|e| e.to_string());
+        free.join().unwrap();
+        assert_eq!(got, Ok(json!({"notes":{"x":{"text":"a"}}})));
+        fs::remove_dir_all(dir).unwrap();
+    }
     #[test]
     fn two_windows_and_damage() -> Result<()> {
         let dir = std::env::temp_dir().join(format!("iyun-store-{}", std::process::id()));
