@@ -96,6 +96,115 @@ test("a note is written and kept", async (p) => {
   ok(p.$("#note.marked"), "the pencil shows that there is a note");
 });
 
+const noteField = (p) => p.$(".noteForm textarea");
+const typeNote = (p, text) => {
+  noteField(p).value = text;
+  noteField(p).dispatchEvent(new p.w.Event("input", { bubbles: true }));
+};
+const noteButton = (p, label) => p.$$(".noteForm .row button").find((b) => b.textContent === label);
+
+test("a note that was left with Escape is not saved over the note, and is not lost", async (p) => {
+  await p.openRef("יוד קי ג-ה");
+  p.key("m", { ctrlKey: true });
+  await p.settle();
+  typeNote(p, "ההערה כפי שנשמרה");
+  p.click(".noteForm .primary");
+  await p.settle();
+  p.key("m", { ctrlKey: true });
+  await p.settle();
+  typeNote(p, "ההערה כפי שנשמרה ותוספת שנעזבה");
+  p.eval("dialog.close()");
+  await p.settle();
+  p.eval("editNote(current().ids[1])");
+  await p.settle();
+  ok(noteField(p) && noteField(p).value === "", "the form of another note is open");
+  const texts = p.eval("JSON.stringify(Object.values(prefs.notes).map(n=>n.text))");
+  eq(texts, JSON.stringify(["ההערה כפי שנשמרה"]), "the saved note is as it was");
+  const drafts = p.eval("JSON.stringify(Object.values(prefs.noteDrafts).map(d=>d.text))");
+  eq(drafts, JSON.stringify(["ההערה כפי שנשמרה ותוספת שנעזבה"]), "what was written waits as a draft");
+  p.eval("draft=null;dialog.close();allNotes()");
+  await p.settle();
+  ok(p.$(".noteDraft"), "and the list of notes shows the draft");
+});
+
+test("cancelling what was written, and saving an emptied note, ask first", async (p) => {
+  await p.openRef("יוד קי ג-ה");
+  let asked = 0,
+    answer = false;
+  p.w.confirm = () => (asked++, answer);
+  p.key("m", { ctrlKey: true });
+  await p.settle();
+  typeNote(p, "חידוש ארוך שלא כדאי לאבד");
+  p.click(noteButton(p, "ביטול"));
+  await p.settle();
+  eq(asked, 1, "cancel asked");
+  ok(noteField(p) && noteField(p).value === "חידוש ארוך שלא כדאי לאבד", "the text is still there after a no");
+  p.click(".noteForm .primary");
+  await p.settle();
+  p.key("m", { ctrlKey: true });
+  await p.settle();
+  typeNote(p, "");
+  p.click(".noteForm .primary");
+  await p.settle();
+  eq(asked, 2, "saving an empty note asked");
+  eq(p.eval("Object.keys(prefs.notes).length"), 1, "the note is still there after a no");
+  answer = true;
+  p.click(".noteForm .primary");
+  await p.settle();
+  eq(p.eval("Object.keys(prefs.notes).length"), 0, "and it is deleted after a yes");
+});
+
+test("a note being written when the window closes waits as a draft, with or without the writing page", async (p) => {
+  await p.openRef("יוד קי ג-ה");
+  p.eval("prefs.noteRoom=false");
+  p.key("m", { ctrlKey: true });
+  await p.settle();
+  typeNote(p, "נכתב רגע לפני הסגירה");
+  await p.eval("finishReading()");
+  await p.settle();
+  const drafts = p.eval("JSON.stringify(Object.values(prefs.noteDrafts).map(d=>d.text))");
+  eq(drafts, JSON.stringify(["נכתב רגע לפני הסגירה"]), "the draft was kept");
+  p.eval("draft=null;dialog.close()");
+  p.key("m", { ctrlKey: true });
+  await p.settle();
+  eq(noteField(p).value, "נכתב רגע לפני הסגירה", "and it comes back with its note");
+});
+
+test("a draft that is cancelled while it is being kept does not come back", async (p) => {
+  await p.openRef("יוד קי ג-ה");
+  p.w.confirm = () => true;
+  p.key("m", { ctrlKey: true });
+  await p.settle();
+  typeNote(p, "טיוטה שבוטלה");
+  p.eval("keepDraft(draft)");
+  p.click(noteButton(p, "ביטול"));
+  await p.settle();
+  eq(p.eval("Object.keys(prefs.noteDrafts || {}).length"), 0, "no draft is left");
+});
+
+test("a backup that is restored twice adds nothing the second time, and keeps the place of a note", async (p) => {
+  await p.openRef("יוד קי ג-ה");
+  const sep = "\n———\n";
+  p.eval(`prefs.notes = { k: { q: "יוד קי ג", label: "מקום", text: "ג", bid: 1, lid: 1, snip: "שורת", words: "שורת בדיקה", first: "שורת", from: 0, to: 2 } }`);
+  const backup = { iyun: 1, notes: { k: { q: "יוד קי ג", label: "מקום", text: "ב" + sep + "א" }, line: { q: "יוד קי ג", label: "שורה", text: "חדשה", bid: 1, lid: 2, snip: "שורת" } } };
+  p.w.backup = backup;
+  await p.eval("mergeBackup(backup)");
+  await p.settle();
+  eq(p.eval("prefs.notes.k.text"), ["ג", "ב", "א"].join(sep), "the texts are joined");
+  await p.eval("mergeBackup(backup)");
+  await p.settle();
+  eq(p.eval("prefs.notes.k.text"), ["ג", "ב", "א"].join(sep), "a second restore adds nothing");
+  eq(p.eval("JSON.stringify([prefs.notes.k.bid, prefs.notes.k.words, prefs.notes.k.from, prefs.notes.k.to])"), JSON.stringify([1, "שורת בדיקה", 0, 2]), "the note here keeps its words and its book");
+  eq(p.eval("prefs.notes.line.bid"), 1, "a note on a line comes with its book");
+});
+
+test("a note goes to print as it was written: vowels and paragraphs", async (p) => {
+  await p.openRef("יוד קי ג-ה");
+  p.eval(`prefs.notes[current().label] = { q: current().q, label: current().label, text: "קֻשְׁיָא\\nתירוץ" }; prefs.marks = "plain"`);
+  const texts = await p.eval(`pageItems(current(), { note: true, groups: [] }).then((r) => JSON.stringify(r.items.map((i) => i.text)))`);
+  ok(JSON.parse(texts).includes("קֻשְׁיָא") && JSON.parse(texts).includes("תירוץ"), "two paragraphs with their vowels: " + texts);
+});
+
 test("writing a long note: place, count, a kept draft, the wide page", async (p) => {
   await p.openRef("יוד קי ג-ה");
   p.key("m", { ctrlKey: true });

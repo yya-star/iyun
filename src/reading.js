@@ -354,6 +354,8 @@ paths.followPlace =
 window.finishReading = async () => {
   try {
     flushSession();
+    // A note that is being written when the window closes waits as a draft.
+    if (draft && dirty() && draft.text.trim()) keepDraft(draft);
     await writes;
   } finally {
     window.ipc.postMessage("reading-saved");

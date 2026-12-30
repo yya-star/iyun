@@ -114,14 +114,24 @@ async function mergeBackup(data, error) {
       continue;
     if (["__proto__", "constructor", "prototype"].includes(key)) continue;
     let old = notes[key];
-    if (old?.text?.split("\n———\n").includes(n.text) || old?.text === n.text)
+    // A note that was joined before holds several texts. Only those which
+    // are not here yet are added, so that a second restore adds nothing.
+    const parts = (t) => String(t || "").split("\n———\n"),
+      here = old ? parts(old.text) : [],
+      fresh = parts(n.text).filter((t) => !here.includes(t));
+    if (old && !fresh.length) continue;
+    if (old) {
+      // What the note here knows of its place stays as it is.
+      notes[key] = { ...old, text: [old.text, ...fresh].join("\n———\n") };
+      count++;
       continue;
+    }
     notes[key] = {
       q: n.q,
       label: n.label,
-      text: old ? old.text + "\n———\n" + n.text : n.text,
+      text: n.text,
       ...(typeof n.lid === "number" && typeof n.snip === "string"
-        ? { lid: n.lid, snip: n.snip }
+        ? { lid: n.lid, snip: n.snip, ...(Number.isInteger(n.bid) ? { bid: n.bid } : {}) }
         : {}),
       ...(["words", "first"].every((k) => typeof n[k] === "string") &&
       ["bid", "from", "to"].every((k) => Number.isInteger(n[k]))

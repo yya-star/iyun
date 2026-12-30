@@ -12,8 +12,14 @@ async function pageItems(v, want) {
     });
   if (want.source && v.credit) put("small", v.credit);
   if (want.note)
-    for (let [, n] of pageNotes(v, only))
-      put("", n.text, n.words ? closed(n.words) : "הערה אישית:");
+    for (let [, n] of pageNotes(v, only)) {
+      // The reader's own words go out as written, vowels and paragraphs too.
+      const lead = n.words ? closed(n.words) : "הערה אישית:";
+      n.text
+        .split(/\n+/)
+        .filter((t) => t.trim())
+        .forEach((text, i) => items.push({ style: "", text, lead: i ? "" : lead }));
+    }
   let side = v.pairMode === "cross" ? v.cross : v.direct;
   if (want.side && side && !(only != null && v.pairMode === "cross")) {
     if (side.locked) left.push(side.label);
