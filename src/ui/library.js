@@ -32,6 +32,11 @@ function lazyBranch(title, fill) {
       let list = await fill();
       wait.remove();
       d.append(...list);
+      // A branch that could not be read is read again when it is opened again.
+      if (list.failed) {
+        loading = undefined;
+        d.addEventListener("toggle", () => list.forEach((n) => n.remove()), { once: true });
+      }
     })());
   d.ontoggle = (e) => {
     if (e.target === d && d.open) d.load();
@@ -41,7 +46,7 @@ function lazyBranch(title, fill) {
 function categoryBranch(cat, title) {
   return lazyBranch(title, async () => {
     let r = await call("browse", { cat });
-    if (r.error) return [node("small", r.error)];
+    if (r.error) return Object.assign([node("small", r.error)], { failed: true });
     return [
       ...r.cats.map(([k, t]) => categoryBranch(k, t)),
       ...r.books.map(([k, t, note]) => bookBranch(k, t, note)),
@@ -74,7 +79,7 @@ function headingRows(bid, parent) {
         node("small", r.error),
         button("פתיחת הקובץ בתוכנה אחרת", () => openOutside(r.outside), "book"),
       ];
-    if (r.error) return [node("small", r.error)];
+    if (r.error) return Object.assign([node("small", r.error)], { failed: true });
     let box = node("div", "", "treeRows"),
       out = parent == null ? [startButton(r.start)] : [];
     for (let [key, text, query, deeper] of r.rows) {

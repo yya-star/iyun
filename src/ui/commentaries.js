@@ -254,8 +254,11 @@ async function choose() {
       }
       let up = button("↑", () => move(-1), null, "הזזה למעלה"),
         down = button("↓", () => move(1), null, "הזזה למטה");
-      up.disabled = i === 0;
-      down.disabled = i === list.length - 1;
+      // While only some are listed, the one beside may be hidden.
+      const sifted = !!filter.value.trim();
+      up.disabled = sifted || i === 0;
+      down.disabled = sifted || i === list.length - 1;
+      if (sifted) up.title = down.title = "אפשר להזיז כשהסינון ריק";
       // Where the commentator stands: in the pane, or under the source.
       const place = node("select");
       place.setAttribute("aria-label", "מקום ההופעה של " + g.title);
@@ -553,6 +556,8 @@ async function drawGlosses(v) {
         texts = [];
         pane.append(node("h4", visibleText(g.title)), ...headCopy(g, texts), openAsMain(g, e.id));
         under.append(pane);
+        // One heading for all the comments of the commentator, as in the pane.
+        title = false;
       } else if (title) {
         const h = node("h4", visibleText(g.title));
         pane = reading.group(

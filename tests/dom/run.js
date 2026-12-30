@@ -899,6 +899,21 @@ test("the choice of commentators sets where each one stands", async (p) => {
   ok(p.$("#belowSource .belowGroup"), "and the commentator stands under the source");
 });
 
+test("commentators are not moved while only some of them are listed", async (p) => {
+  await p.openRef("יוד קי ג-ה");
+  p.key("F7");
+  await p.settle();
+  p.click("#choose");
+  await p.settle();
+  const arrows = () => p.$$("#panel button").filter((b) => "↑↓".includes(b.textContent));
+  ok(arrows().some((b) => !b.disabled), "with all of them listed they move");
+  const filter = p.$('#panel input[placeholder^="סינון"]');
+  filter.value = "פירוש ב";
+  filter.dispatchEvent(new p.w.Event("input", { bubbles: true }));
+  await p.settle();
+  ok(arrows().length && arrows().every((b) => b.disabled), "with a filter the arrows are put out");
+});
+
 // Every command that the list of all commands (Ctrl+K) offers runs without an
 // error, with a source open, with the side strips (as most people have them)
 // and without them. A command may open a dialog or a pane; it is closed again
@@ -1044,6 +1059,39 @@ test("the commentaries button of the top bar works at the last passage, and the 
   ok(comments && !comments.disabled, "the button is not put out with the next source");
   const script = p.$$("script").map((s) => s.textContent).join("\n");
   ok(!/"הדגשות",[^\n]*Ctrl\+H/.test(script), "the list of highlights is not shown with the key that paints");
+});
+
+test("a commentator under the source has one heading for all its comments", async (p) => {
+  await p.openRef("יוד קי ג-ה");
+  p.key("F7");
+  await p.settle();
+  const many = p.eval("current().groups.find(g=>g.entries.length>1)?.title");
+  ok(many, "a commentator of the sample has two comments here");
+  p.eval(`chooseTab(current(), current().groups.find(g=>g.title===${JSON.stringify(many)}))`);
+  await p.settle();
+  p.eval(`layout(current()).below=[${JSON.stringify(many)}];drawGlosses(current())`);
+  await p.settle();
+  ok(p.$$("#belowSource .gloss").length > 1, "its comments are under the source: " + p.$$("#belowSource .gloss").length);
+  eq(p.$$("#belowSource .belowGroup").length, 1, "in one group");
+  eq(p.$$("#belowSource h4").length, 1, "with one heading");
+});
+
+test("a branch of the library that could not be read is read again when opened again", async (p) => {
+  let fail = true,
+    asked = 0;
+  p.w.fillNow = async () => {
+    asked++;
+    return fail ? Object.assign([p.eval('node("small","תקלה")')], { failed: true }) : [p.eval('node("p","נקרא")')];
+  };
+  const d = p.eval('window.branch = lazyBranch("ענף", fillNow)');
+  p.d.body.append(d);
+  await d.load();
+  ok(d.textContent.includes("תקלה"), "the reason is shown");
+  fail = false;
+  d.dispatchEvent(new p.w.Event("toggle"));
+  await d.load();
+  eq(asked, 2, "it was read a second time");
+  ok(d.textContent.includes("נקרא") && !d.textContent.includes("תקלה"), "and shows what was read: " + d.textContent);
 });
 
 test("the legend in a side strip follows a source opened again", async (p) => {
