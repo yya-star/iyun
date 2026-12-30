@@ -533,7 +533,8 @@ async function drawGlosses(v) {
       g.locked = r.locked;
     }
     let title = true,
-      pane;
+      pane,
+      texts;
     for (let e of entries) {
       let item = g.texts.get(e.id);
       if (!item) {
@@ -549,7 +550,8 @@ async function drawGlosses(v) {
         continue;
       if (title && below.has(g.title)) {
         pane = node("div", "", "belowGroup");
-        pane.append(node("h4", visibleText(g.title)), openAsMain(g, e.id));
+        texts = [];
+        pane.append(node("h4", visibleText(g.title)), ...headCopy(g, texts), openAsMain(g, e.id));
         under.append(pane);
       } else if (title) {
         const h = node("h4", visibleText(g.title));
@@ -560,7 +562,8 @@ async function drawGlosses(v) {
           h,
           filter ? false : (v.ids[v.line] ?? null),
         );
-        h.after(openAsMain(g, e.id));
+        texts = [];
+        h.after(...headCopy(g, texts), openAsMain(g, e.id));
         if (g.credit) pane.append(node("small", g.credit, "credit"));
         title = false;
       }
@@ -587,6 +590,7 @@ async function drawGlosses(v) {
           "העתקת הפירוש",
         ),
       );
+      texts.push({ text: heading + "\n" + item.text, own: line.lastChild });
       let links = node("div", "", "refs");
       for (let i of refs)
         links.append(
@@ -619,6 +623,8 @@ async function drawGlosses(v) {
     }
   }
   if (!valid()) return;
+  for (const done of frag.querySelectorAll(".headCopy")) done.settle();
+  for (const done of under.querySelectorAll(".headCopy")) done.settle();
   if (missing) frag.append(node("small", "שורות חסרות במאגר: " + missing));
   if (!shown && !missing)
     frag.append(
@@ -645,6 +651,20 @@ id("filterComments").oninput = () => {
 };
 
 
+// The copy button in the heading of a commentator (setting headCopy). It takes
+// all that is shown of the commentator. A single comment then needs no button
+// of its own; one of several keeps it.
+function headCopy(g, texts) {
+  if (!prefs.headCopy) return [];
+  const b = button("", () => copyText(texts.map((x) => x.text).join("\n\n"), g.locked), "copy");
+  b.className = "headCopy";
+  b.settle = () => {
+    b.title = texts.length > 1 ? "העתקת " + texts.length + " הפירושים המוצגים של " + visibleText(g.title) : "העתקת הפירוש";
+    b.setAttribute("aria-label", b.title);
+    if (texts.length === 1) texts[0].own.remove();
+  };
+  return [b];
+}
 // Opens a commentator as the text itself, in a new tab, at this comment.
 function openAsMain(g, lid) {
   const b = button(
