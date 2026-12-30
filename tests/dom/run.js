@@ -1148,6 +1148,23 @@ test("the keys of the browser that reload the page are stopped, and the date fol
   eq(p.eval("drawn"), 1, "and the date of the home page is drawn again");
 });
 
+test("two books of one name are offered apart, and each one opens", async (p) => {
+  await p.openRef("ספר כפול");
+  const offered = () => p.$$("#options button");
+  eq(offered().length, 2, "two books are offered");
+  const names = offered().map((b) => b.textContent);
+  ok(names[0] !== names[1] && names.every((n) => n.startsWith("ספר כפול") && !n.includes("::")), "by the name and which of them: " + names);
+  const texts = [];
+  for (const i of [0, 1]) {
+    p.click(offered()[i]);
+    await p.settle();
+    texts.push(p.$("section").textContent.trim());
+    p.eval("tabs = []; active = -1; show(-1)");
+    await p.openRef("ספר כפול");
+  }
+  eq(texts.sort().join("|"), "של הראשון|של השני", "each choice opens its own book");
+}, { sql: "insert into book values(40,'ספר כפול'),(41,'ספר כפול');insert into line values(400,40,1,null,'של הראשון'),(401,41,1,null,'של השני');" });
+
 test("the legend in a side strip follows a source opened again", async (p) => {
   await p.openRef("יוד קי ג-ה");
   p.key("F7");

@@ -583,8 +583,8 @@ impl App {
         if q.starts_with(shelf::PLACE) || alone.is_some() {
             let title = alone
                 .or(q.strip_prefix(shelf::PLACE))
-                .and_then(|s| s.rsplit_once("::"))
-                .map_or("", |s| s.0);
+                .and_then(shelf::Place::parts)
+                .map_or("", |s| s.1);
             let lib = self.lib_named(title)?;
             let key = alone.map_or(q.to_string(), |s| format!("{}{s}", shelf::PLACE));
             let place = lib.locate(&key, 60)?.ok_or("הפניה לא תקינה")?;
@@ -920,7 +920,7 @@ impl App {
         let alone = q.starts_with(beside::ALONE);
         let key = |line: i64| match lib.section(p.bid, line) {
             Ok(s) => {
-                let key = shelf::Place::key(&s.title, s.lo);
+                let key = lib.key(s.bid, &s.title, s.lo);
                 if alone {
                     key.replacen(shelf::PLACE, beside::ALONE, 1)
                 } else {
@@ -946,7 +946,7 @@ impl App {
             .section(p.bid, p.lo)
             .ok()
             .filter(|s| !p.whole && (p.lo - s.lo).max(0) + (s.hi - p.hi).max(0) > 1)
-            .map(|s| shelf::Place::key(&s.title, p.lo));
+            .map(|s| lib.key(s.bid, &s.title, p.lo));
         let coded = q.starts_with(shelf::PLACE) || alone;
         let show = if coded {
             p.label.clone()
@@ -989,7 +989,8 @@ impl App {
     #[cfg(any(test, not(windows), debug_assertions))]
     fn answer(&mut self, line: &str) -> Value {
         let request: Value = serde_json::from_str(line).unwrap_or_default();
-        let mut v = self.request(request.clone()).unwrap_or_else(failure);
+        let asked = request.clone();
+        let mut v = guarded(|| self.request(asked).unwrap_or_else(failure));
         v["seq"] = request["seq"].clone();
         v
     }

@@ -4,7 +4,7 @@
 // taking its lock, so that Otzaria stays free to replace its files meanwhile.
 // Books are matched by title, since the index numbers them in its own way.
 use crate::db::{Library, Result};
-use crate::shelf::{plain, Place};
+use crate::shelf::plain;
 use serde_json::{json, Value};
 use std::{
     collections::{HashMap, HashSet},
@@ -1109,7 +1109,7 @@ impl Words {
             let (words, folded) = shown(&text);
             // The index also covers footnotes, which are not part of the line.
             let at = placed(&folded, &asked, loose, how);
-            items.push(json!({"q":Place::key(&book.title,row),"ref":href.unwrap_or_else(||format!("{}, שורה {}",book.title,row+1)),"parts":excerpt(&words,at.as_deref().unwrap_or(&[])),"aside":at.is_none(),"bid":bid,"lid":from.line_id(bid,row),"locked":from.credit(bid).1}));
+            items.push(json!({"q":from.key(bid,&book.title,row),"ref":href.unwrap_or_else(||format!("{}, שורה {}",book.title,row+1)),"parts":excerpt(&words,at.as_deref().unwrap_or(&[])),"aside":at.is_none(),"bid":bid,"lid":from.line_id(bid,row),"locked":from.credit(bid).1}));
         }
         let next = (from + items.len() < page.len()).then_some(from + items.len());
         Ok(

@@ -322,7 +322,7 @@ async function shelfSteps(cat, now) {
   if (r.error) return [];
   return [
     ...r.cats.map(([k, t]) => ({ text: t, into: steppedInto(k), now: t === now })),
-    ...r.books.map(([k, t]) => ({ text: t, now: t === now, go: (e) => openPlace("מקור::" + t + "::0", e) })),
+    ...r.books.map(([k, t]) => ({ text: t, now: t === now, go: (e) => openPlace("מקור::#" + k + "#" + t + "::0", e) })),
   ];
 }
 async function headSteps(bid, parent, now) {

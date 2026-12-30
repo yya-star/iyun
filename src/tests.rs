@@ -77,6 +77,37 @@ fn a_library_with_a_write_ahead_log_gets_no_files_beside_it() {
     let _ = std::fs::remove_dir_all(dir);
 }
 #[test]
+fn two_books_of_one_name_are_told_apart() {
+    let (mut app, path) = sample("twins", "create table book(id integer primary key,title text);
+ insert into book values(1,'ספר יחיד'),(2,'ספר כפול'),(3,'ספר כפול'),(4,'בראשית');
+ create table line(id integer primary key,bookId,lineIndex,heRef,content);
+ insert into line values(1,1,0,null,'יחיד'),(2,2,0,null,'הראשון'),(3,3,0,null,'השני'),(4,4,0,'בראשית א א','בראשית ברא');");
+    let mut ask = |v| app.request(v).map_err(|e| e.to_string());
+    // A book whose name is its own is told by its name, as it always was.
+    let alone = ask(json!({"op":"headings","bid":1})).unwrap()["start"].as_str().unwrap().to_string();
+    assert_eq!(alone, "מקור::ספר יחיד::0");
+    for (bid, text) in [(2, "הראשון"), (3, "השני")] {
+        let start = ask(json!({"op":"headings","bid":bid})).unwrap()["start"].clone();
+        let r = ask(json!({"q":start})).unwrap();
+        assert_eq!((r["bid"].as_i64(), &r["lines"]), (Some(bid), &json!([text])), "{start}");
+        assert_eq!(ask(json!({"q":r["q"]})).unwrap()["bid"], bid, "what it is opened by opens it again");
+    }
+    // By its name the choice is between two places, and each opens its own book.
+    let e = app.request(json!({"q":"ספר כפול"})).unwrap_err();
+    let list = e.downcast_ref::<crate::shelf::Choices>().unwrap().list.clone();
+    assert_eq!(list.len(), 2);
+    assert_ne!(list[0], list[1], "the two choices are not one and the same");
+    let mut opened: Vec<_> = list.iter().map(|q| app.request(json!({"q":q})).unwrap()["bid"].as_i64()).collect();
+    opened.sort();
+    assert_eq!(opened, [Some(2), Some(3)]);
+    // A key kept from before, by the name alone, still opens.
+    assert_eq!(app.request(json!({"q":"מקור::ספר כפול::0"})).unwrap()["bid"], 2);
+    // A number that names another book now gives way to the name.
+    assert_eq!(app.request(json!({"q":"מקור::#1#ספר כפול::0"})).unwrap()["bid"], 2);
+    drop(app);
+    let _ = std::fs::remove_file(path);
+}
+#[test]
 fn a_section_too_long_is_refused_and_not_cut() {
     let (mut app, path) = sample("long", "create table book(id integer primary key,title text);
  insert into book values(1,'שולחן ערוך, אורח חיים');

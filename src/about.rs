@@ -2,7 +2,6 @@
 // the lines next to a result, a heading by its words, and the weekly portion.
 use crate::db::{Library, Result};
 use crate::parser::norm;
-use crate::shelf::Place;
 use serde_json::{json, Value};
 use std::collections::HashMap;
 
@@ -32,7 +31,7 @@ impl Library {
             .collect::<rusqlite::Result<Vec<i64>>>()?;
         let mut v = self.texts(bid, &ids)?;
         v["title"] = json!(self.title(bid));
-        v["q"] = json!(Place::key(self.title(bid).unwrap_or_default(), line));
+        v["q"] = json!(self.key(bid, self.title(bid).unwrap_or_default(), line));
         Ok(v)
     }
     /// The way to a line: the shelves, the book and the headings above it.
@@ -57,7 +56,7 @@ impl Library {
         let mut heads = vec![];
         for e in self.headings_over(bid, line)? {
             if norm(e.text()) != norm(title) && !e.text().trim().is_empty() {
-                heads.push(json!([e.id(), e.text(), Place::key(title, e.idx), above]));
+                heads.push(json!([e.id(), e.text(), self.key(bid, title, e.idx), above]));
             }
             // Headings directly under the title are listed without a parent.
             above = (norm(e.text()) != norm(title)).then_some(e.id());
@@ -126,7 +125,7 @@ impl Library {
         let rows = rows
             .iter()
             .take(200)
-            .map(|(line, text, over)| json!([text, over, Place::key(title, *line)]))
+            .map(|(line, text, over)| json!([text, over, self.key(bid, title, *line)]))
             .collect::<Vec<_>>();
         Ok(json!({"rows":rows,"more":more}))
     }
@@ -282,6 +281,6 @@ impl Library {
             let targum = other.get(&format!("תרגום אונקלוס על {href}"));
             verses.push(json!({"id":id,"ref":href,"text":line,"targum":targum}));
         }
-        Ok(json!({"title":title,"bid":bid,"parts":parts.len(),"q":Place::key(&title,lo),"verses":verses}))
+        Ok(json!({"title":title,"bid":bid,"parts":parts.len(),"q":self.key(bid,&title,lo),"verses":verses}))
     }
 }

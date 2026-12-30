@@ -389,9 +389,12 @@ async function openRef(t, newTab = false) {
     q.select();
     if (v.choices?.length) {
       id("options").replaceChildren(
-        ...v.choices
-          .slice(0, 40)
-          .map((t) => button(t, () => openRef(t, newTab), "book")),
+        ...v.choices.slice(0, 40).map((t, i) => {
+          // Books of one name are offered each by its own place. The reader
+          // sees the name, and which of them it is.
+          const twin = /^מקור::#-?\d+#(.*)::\d+$/.exec(t);
+          return button(twin ? twin[1] + " · ספר " + (i + 1) : t, () => openRef(t, newTab), "book");
+        }),
       );
       id("options").hidden = false;
     }
