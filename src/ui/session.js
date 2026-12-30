@@ -32,7 +32,7 @@ function remember(wait = 300) {
 }
 function flushSession() {
   clearTimeout(sessionTimer);
-  if (guest || restoringSet || !prefs.keep || !tabs.length) return;
+  if (guest || restoringSet || storageError || !prefs.keep || !tabs.length) return;
   // Pinned tabs alone, as they came back, do not push out the last sources.
   if (session?.tabs.some((t) => !t.pinned) && tabs.every((t) => t.stub)) return;
   const list = openTabs(),
@@ -73,6 +73,7 @@ window.addEventListener("focus", async () => {
     }
     if (!r.prefs) return false;
     Object.assign(prefs, r.prefs);
+    tidyPrefs();
     return true;
   });
   if (!refreshed) return;

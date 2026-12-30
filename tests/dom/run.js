@@ -757,6 +757,20 @@ test("two columns: opening words stand out and are marked in the source", async 
   ok(!p.$("#glosses .opening") && !p.eval("columnLinks.length"), "the usual way again, nothing marked");
 }, { sql: commented });
 
+test("finding in the passage keeps the marks of the opening words in the source", async (p) => {
+  await p.openRef("יוד קי ג-ה");
+  p.eval("setOption(OPTIONS.find(o=>o.key==='columns'),true)");
+  await p.settle();
+  p.eval("current().which='all';drawGlosses(current())");
+  await p.settle();
+  ok(p.eval("columnLinks.length") > 0, "the opening words are marked in the source");
+  p.click("#find");
+  p.type("#needle", "בדיקה");
+  await p.settle();
+  ok(p.$$("section mark").length > 0, "the word is found");
+  ok(p.eval("columnLinks.length > 0 && columnLinks.every(l => l.p.isConnected)"), "and the marks stand on the lines that are shown");
+}, { sql: commented });
+
 // The opening words have two switches of their own, in the usual view too.
 test("the opening words: emphasis and marking, each by its own switch", async (p) => {
   await p.openRef("יוד קי ג-ה");
@@ -1094,6 +1108,46 @@ test("a branch of the library that could not be read is read again when opened a
   ok(d.textContent.includes("נקרא") && !d.textContent.includes("תקלה"), "and shows what was read: " + d.textContent);
 });
 
+test("saved settings with values of the wrong kind do not stop the program from opening", async (p) => {
+  eq(p.eval("JSON.stringify([prefs.history, prefs.last && prefs.last.tabs, prefs.layouts])"), JSON.stringify([[], [], {}]), "the bad values went back to those of a fresh profile");
+  await p.openRef("יוד קי ג-ה");
+  ok(p.$$("section p").length === 3, "and a source opens");
+}, { prefs: { history: [null], last: { tabs: [null], at: 0 }, left: "a pane that is no more", layouts: null, saved: [7], keep: true } });
+
+test("while the personal file is protected, the reason is said once and not at every change", async (p) => {
+  await p.openRef("יוד קי ג-ה");
+  p.eval("window.said = 0; const say = notice; notice = (s) => { said++; say(s); }; storageError = 'הקובץ מוגן'");
+  await p.eval("save().then(save).then(save)");
+  p.eval("tabs[active].y = 77; flushSession()");
+  await p.settle();
+  eq(p.eval("said"), 1, "said once");
+});
+
+test("the reset of the settings goes back to what a new profile has", async (p) => {
+  const now = () => p.eval("JSON.stringify([prefs.shell, prefs.theme, prefs.font])"),
+    fresh = now();
+  p.eval('chooseShell("iyun"); prefs.theme = "dark"; prefs.font = "Frank Ruhl Libre"; apply()');
+  ok(now() !== fresh, "the look was changed");
+  p.eval('resetOptions("look"); resetOptions("text")');
+  await p.settle();
+  eq(now(), fresh, "the reset brings back the dress, the colours and the font of a new profile");
+});
+
+test("the keys of the browser that reload the page are stopped, and the date follows a new day", async (p) => {
+  const press = (key, mods = {}) => {
+    const e = new p.w.KeyboardEvent("keydown", { key, code: mods.code || key, bubbles: true, cancelable: true, ...mods });
+    p.d.body.dispatchEvent(e);
+    return e.defaultPrevented;
+  };
+  ok(press("F5"), "F5 does not reload");
+  ok(press("r", { code: "KeyR", ctrlKey: true }), "nor does Ctrl+R");
+  ok(press("p", { code: "KeyP", ctrlKey: true }), "Ctrl+P with no source does not print an empty page");
+  p.eval("window.drawn = 0; const draw = drawToday; drawToday = () => { drawn++; draw(); }");
+  ok(!p.eval("newDay(new Date())"), "the same day changes nothing");
+  ok(p.eval("newDay(new Date(Date.now() + 864e5))"), "a new day is noticed");
+  eq(p.eval("drawn"), 1, "and the date of the home page is drawn again");
+});
+
 test("the legend in a side strip follows a source opened again", async (p) => {
   await p.openRef("יוד קי ג-ה");
   p.key("F7");
@@ -1205,6 +1259,14 @@ function withFiles(files, sql) {
   if (Object.keys(files).length) ownFolder(tmp, files);
   return tmp;
 }
+/** A profile with settings saved in it before the program opens. */
+function withPrefs(tmp, prefs) {
+  const fs = require("fs"),
+    path = require("path");
+  fs.mkdirSync(path.join(tmp, "Iyun"), { recursive: true });
+  fs.writeFileSync(path.join(tmp, "Iyun", "preferences.json"), JSON.stringify(prefs));
+  return tmp;
+}
 
 (async () => {
   const only = process.argv[2];
@@ -1215,7 +1277,9 @@ function withFiles(files, sql) {
     ran++;
     let p;
     try {
-      p = await open(t.options.files || t.options.sql ? { ...t.options, tmp: withFiles(t.options.files || {}, t.options.sql) } : t.options);
+      const made = t.options.files || t.options.sql || t.options.prefs ? withFiles(t.options.files || {}, t.options.sql) : null;
+      if (t.options.prefs) withPrefs(made, t.options.prefs);
+      p = await open(made ? { ...t.options, tmp: made } : t.options);
       await t.fn(p);
       await p.settle();
       if (p.errors.length) throw new Error("the page threw:\n" + p.errors.join("\n"));

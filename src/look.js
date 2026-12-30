@@ -572,10 +572,21 @@ function toolRow(key, label) {
 const firstPrefs = structuredClone(prefs);
 function resetOptions(tab) {
   if (tab === "fresh") return;
-  for (const o of OPTIONS) if (o.tab === tab) prefs[o.key] = firstPrefs[o.key];
-  if (tab === "look")
-    for (const k of ["shell", "shells", "theme", "night", "nightFrom", "nightTo"])
+  // A fresh profile wears the classic dress, and each dress sets some values
+  // of its own. The reset goes back to those, as a new profile has them.
+  if (tab === "look") {
+    for (const k of ["shells", "theme", "night", "nightFrom", "nightTo"])
       prefs[k] = structuredClone(firstPrefs[k]);
+    prefs.shell = "classic";
+    prefs.theme = SHELLS.classic.set.theme;
+  }
+  const dress = SHELLS[shellName()].set,
+    changed = [];
+  for (const o of OPTIONS)
+    if (o.tab === tab) {
+      prefs[o.key] = o.key in dress ? dress[o.key] : structuredClone(firstPrefs[o.key]);
+      if (o.after && !changed.includes(o.after)) changed.push(o.after);
+    }
   if (tab === "marks") prefs.hidden = [];
   if (tab === "tools") {
     prefs.tools = [];
@@ -586,6 +597,8 @@ function resetOptions(tab) {
   apply();
   repaint();
   if (tab === "screen" || tab === "look") restoreSides();
+  // What each setting redraws when it is changed by hand.
+  for (const name of changed) after[name]?.();
   drawStatus();
   save();
 }

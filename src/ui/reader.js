@@ -641,7 +641,13 @@ function jump(d) {
 click("back", () => jump(-1));
 click("forward", () => jump(1));
 id("needle").maxLength = 70;
-id("needle").oninput = () => renderText(id("needle").value);
+id("needle").oninput = () => {
+  const linked = columnLinks.length,
+    v = current();
+  renderText(id("needle").value);
+  // The marks of the opening words stood on the lines that were drawn anew.
+  if (linked && v?.expanded) drawGlosses(v);
+};
 id("needle").onkeydown = (e) => {
   if (e.key == "Enter") jump(e.shiftKey ? -1 : 1);
 };

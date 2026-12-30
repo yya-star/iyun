@@ -733,6 +733,15 @@ async function openAliyah(p, name, part) {
   draw();
 }
 window.addEventListener("focus", () => !today.hidden && drawToday());
+// A window that stays in front over midnight shows the new day.
+let todayOf = new Date().toDateString();
+function newDay(now = new Date()) {
+  if (now.toDateString() === todayOf) return false;
+  todayOf = now.toDateString();
+  if (!today.hidden) drawToday();
+  return true;
+}
+setInterval(newDay, 60000);
 
 // Cross references: some of them by their words, and one after another.
 function referenceTools(box, r, v) {
