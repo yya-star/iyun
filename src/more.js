@@ -148,9 +148,10 @@ async function wake(i) {
   const tab = tabs[i];
   if (tab.waking) return;
   tab.waking = true;
-  await openRef(tab.data.q, true);
+  const opened = await openRef(tab.data.q, true);
   tab.waking = false;
-  if (tab.stub && active >= 0 && tabs[active] !== tab) {
+  // A source that did not open leaves the tab as it was, with the reason shown.
+  if (opened && tab.stub && tabs[active]?.data === opened && tabs[active] !== tab) {
     // The library names this place otherwise now. The new one takes its place.
     const fresh = tabs[active];
     fresh.pinned = true;

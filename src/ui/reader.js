@@ -380,7 +380,9 @@ async function openRef(t, newTab = false) {
     q: t === current()?.show ? current().q : t,
     context: lookupContext(),
   });
-  if (token !== generation) return;
+  // Tabs that are brought back one after the other are not stopped by typing
+  // in the meantime.
+  if (token !== generation && !restoringSet) return;
   if (v.error) {
     info(v.error, true);
     q.focus();
@@ -439,6 +441,7 @@ async function openRef(t, newTab = false) {
       back: from ? [...from.back, { data: from.data, y: top }].slice(-20) : [],
       on: [],
       aside: !!from?.aside,
+      ...(from?.pinned ? { pinned: true } : {}),
     };
     if (target === active) active = -1;
   }
@@ -461,6 +464,8 @@ async function openRef(t, newTab = false) {
   }
   if (!restoringSet && v.focus != null)
     flashLine($("section").children[v.focus]);
+  // What was opened, so that a caller knows that it was.
+  return v;
 }
 function show(i) {
   closeSearchPage();

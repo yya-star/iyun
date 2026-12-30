@@ -343,6 +343,66 @@ test("a second reference opens in a new tab with Ctrl+Enter", async (p) => {
   ok(p.$("article h2").textContent.includes("בבא קמא"), "the new tab shows the Gemara");
 });
 
+const twoTabs = async (p) => {
+  await p.openRef("יוד קי ג-ה");
+  p.eval('openRef("בק כג:", true)');
+  await p.settle();
+  eq(p.eval("tabs.length"), 2, "two tabs are open");
+};
+
+test("a pinned tab stays pinned when it moves to the source beside it", async (p) => {
+  await p.openRef("יוד קי ג-ה");
+  p.eval("pinTab(0)");
+  // The sample library has the whole siman, not the seif after these.
+  const beside = p.eval("current().parent");
+  ok(beside, "the sample source has a source beside it");
+  const before = p.eval("current().label");
+  p.eval("openRef(" + JSON.stringify(beside) + ")");
+  await p.settle();
+  ok(p.eval("current().label") !== before, "the tab moved");
+  eq(p.eval("tabs.length"), 1, "in the same tab");
+  ok(p.eval("tabs[0].pinned === true"), "and it is still pinned");
+});
+
+test("a pinned tab whose source does not open stays, and no other tab is pinned for it", async (p) => {
+  p.eval('bringPinned([{ label: "ספר שאיננו", q: "ספר שאיננו במאגר כלל א" }])');
+  p.eval('openRef("בק כג:", true)');
+  await p.settle();
+  eq(p.eval("tabs.length"), 2, "the pinned one and another");
+  p.eval("show(0)");
+  await p.settle();
+  eq(p.eval("tabs.length"), 2, "both tabs are still there");
+  ok(p.eval("tabs[0].pinned && !!tabs[0].stub"), "the pinned one waits as it was");
+  ok(p.eval("!tabs[1].pinned"), "the other tab was not pinned");
+});
+
+test("typing while the tabs of last time come back does not lose one of them", async (p) => {
+  await twoTabs(p);
+  p.eval("window.kept = { tabs: openTabs(), at: 0 }; window.back = openSet(window.kept)");
+  // The reader starts to type at once, as the field invites.
+  p.type("#q", "ב");
+  await p.wait(5);
+  p.type("#q", "בר");
+  await p.eval("window.back");
+  await p.settle();
+  eq(p.eval("tabs.length"), 2, "both tabs came back");
+});
+
+test("stepping past the end and leaving the tab does not choose a line in another tab", async (p) => {
+  await twoTabs(p);
+  p.eval("show(0)");
+  await p.settle();
+  ok(p.eval("!!current().next"), "the source has a next one");
+  p.eval("chooseLine(current(), current().ids.length - 1)");
+  await p.settle();
+  p.eval("document.activeElement?.blur?.()");
+  p.key("ArrowDown");
+  p.key("ArrowDown");
+  p.eval("show(1)");
+  await p.settle();
+  ok(p.eval("tabs[1].data.line == null"), "no line was chosen in the tab that was entered");
+});
+
 test("the word search without an index says what is missing", async (p) => {
   p.key("f", { ctrlKey: true, shiftKey: true });
   await p.settle();

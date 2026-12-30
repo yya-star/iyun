@@ -178,9 +178,9 @@ function step(d, held) {
     return true;
   }
   edge = null;
-  openRef(query).then(() => {
-    const next = current();
-    if (next && next !== v) chooseLine(next, d > 0 ? 0 : next.ids.length - 1);
+  openRef(query).then((next) => {
+    // Only the source that this step opened, and only while it is shown.
+    if (next && next === current()) chooseLine(next, d > 0 ? 0 : next.ids.length - 1);
   });
   return true;
 }
