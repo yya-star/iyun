@@ -39,6 +39,44 @@ fn numbers() {
     }
 }
 #[test]
+fn a_failure_nobody_foresaw_is_answered_and_the_data_folder_is_never_empty() {
+    let quiet = std::panic::take_hook();
+    std::panic::set_hook(Box::new(|_| {}));
+    let v = crate::guarded(|| panic!("unforeseen"));
+    std::panic::set_hook(quiet);
+    assert!(v["error"].as_str().is_some_and(|e| e.starts_with("תקלה פנימית")), "{v}");
+    assert_eq!(crate::guarded(|| json!({"ok":true})), json!({"ok":true}));
+    let at = |a: &str, p: &str| crate::appdata_from(Some(a.into()), Some(p.into()));
+    assert_eq!(at("C:/data", "C:/me"), std::path::PathBuf::from("C:/data"));
+    assert_eq!(at("", "C:/me"), std::path::Path::new("C:/me").join("AppData").join("Roaming"));
+    assert!(crate::appdata_from(None, None).is_absolute(), "never the folder the program was started from");
+}
+#[test]
+fn a_library_with_a_write_ahead_log_gets_no_files_beside_it() {
+    let dir = std::env::temp_dir().join(format!("iyun-wal-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("seforim.db");
+    let c = Connection::open(&path).unwrap();
+    c.execute_batch("pragma journal_mode=wal;create table book(id integer primary key,title text);
+ insert into book values(1,'בראשית');create table line(id integer primary key,bookId,lineIndex,heRef,content);
+ insert into line values(1,1,1,'בראשית א א','בראשית ברא');").unwrap();
+    drop(c);
+    let names = || {
+        let mut v: Vec<_> = std::fs::read_dir(&dir).unwrap().map(|e| e.unwrap().file_name()).collect();
+        v.sort();
+        v
+    };
+    assert_eq!(names(), ["seforim.db"], "the library is closed and whole");
+    let mut app = App::default();
+    app.load(path.clone(), false).unwrap();
+    assert_eq!(app.request(json!({"q":"בראשית א א"})).unwrap()["lines"], json!(["בראשית ברא"]));
+    assert_eq!(names(), ["seforim.db"], "nothing was written beside it while it was read");
+    drop(app);
+    assert_eq!(names(), ["seforim.db"], "nor after it was closed");
+    let _ = std::fs::remove_dir_all(dir);
+}
+#[test]
 fn a_section_too_long_is_refused_and_not_cut() {
     let (mut app, path) = sample("long", "create table book(id integer primary key,title text);
  insert into book values(1,'שולחן ערוך, אורח חיים');

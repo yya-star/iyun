@@ -30,7 +30,7 @@ impl SearchWorker {
                 let seq = msg["seq"].clone();
                 let active = || generation.load(Ordering::Acquire) == token;
                 let mut result = if active() {
-                    (|| {
+                    crate::guarded(|| (|| {
                         if path.as_os_str().is_empty() {
                             return Err("יש לחבר מאגר".into());
                         }
@@ -39,7 +39,7 @@ impl SearchWorker {
                         }
                         app.request(msg)
                     })()
-                    .unwrap_or_else(failure)
+                    .unwrap_or_else(failure))
                 } else {
                     Value::Null
                 };

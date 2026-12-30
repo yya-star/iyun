@@ -7,6 +7,14 @@ use regex::Regex;
 use std::{collections::HashMap, path::Path, sync::LazyLock};
 
 const BIG: u64 = 64 << 20;
+/// A small packed file can unpack into lines without end. No book has so many.
+const MOST_ROWS: usize = 1 << 20;
+fn room(rows: &[Row]) -> Result<()> {
+    if rows.len() > MOST_ROWS {
+        return Err("בקובץ יש יותר מדי שורות".into());
+    }
+    Ok(())
+}
 /// Files which can be read here, by their extension.
 const READ: &[&str] = &[
     "txt", "text", "md", "markdown", "docx", "docm", "dotx", "dotm", "odt", "epub", "html", "htm",
@@ -459,6 +467,7 @@ fn word(z: &Zip) -> Result<Vec<Row>> {
         }
         on = name == "w:t" && !p.alone;
         if name == "w:p" {
+            room(&rows)?;
             if p.alone {
                 rows.push(Row::default())
             } else {
@@ -572,6 +581,8 @@ fn epub(z: &Zip) -> Result<Vec<Row>> {
     let book = z.get(&place).ok_or(bad)?;
     let mut parts = HashMap::new();
     let mut rows = vec![];
+    // Each part is read once, however many times the order names it.
+    let mut read = std::collections::HashSet::new();
     for p in pieces(&book) {
         match p.name.rsplit(':').next().unwrap_or("") {
             "item" => {
@@ -580,8 +591,15 @@ fn epub(z: &Zip) -> Result<Vec<Row>> {
                 }
             }
             "itemref" => {
-                let part = attribute(p.raw, "idref").and_then(|id| z.get(parts.get(&id)?));
-                rows.extend(html(&part.unwrap_or_default()))
+                let Some(id) = attribute(p.raw, "idref") else {
+                    continue;
+                };
+                if !read.insert(id.clone()) {
+                    continue;
+                }
+                let part = parts.get(&id).and_then(|at| z.get(at));
+                rows.extend(html(&part.unwrap_or_default()));
+                room(&rows)?;
             }
             _ => (),
         }
@@ -720,5 +738,20 @@ pub mod tests {
         let rows = parse("odt", &zip(&[("content.xml", odt)])).unwrap();
         assert_eq!(plain(&rows), [("שער", Some(1)), ("אמר רבא", None)]);
         assert_eq!(rows[1].notes, [(3, "כאן".to_string())]);
+    }
+    /// A few thousand bytes must not unpack into lines without end.
+    #[test]
+    fn small_files_that_unpack_without_end() {
+        let again = r#"<itemref idref="a"/>"#.repeat(50);
+        let z = zip(&[
+            ("META-INF/container.xml", r#"<container><rootfiles><rootfile full-path="c.opf"/></rootfiles></container>"#),
+            ("c.opf", &format!(r#"<package><manifest><item id="a" href="p.xhtml"/></manifest><spine>{again}</spine></package>"#)),
+            ("p.xhtml", "<body><p>פעם אחת</p></body>"),
+        ]);
+        assert_eq!(plain(&parse("epub", &z).unwrap()), [("פעם אחת", None)], "a part named many times is read once");
+        let empty = "<w:p/>".repeat(MOST_ROWS + 10);
+        let doc = format!("<w:document><w:body><w:p><w:r><w:t>טקסט</w:t></w:r></w:p>{empty}</w:body></w:document>");
+        let e = parse("docx", &zip(&[("word/document.xml", &doc)])).unwrap_err().to_string();
+        assert_eq!(e, "בקובץ יש יותר מדי שורות");
     }
 }

@@ -74,7 +74,24 @@ pub fn appdata() -> PathBuf {
     #[cfg(test)]
     return tests::appdata();
     #[cfg(not(test))]
-    PathBuf::from(std::env::var_os("APPDATA").unwrap_or_default())
+    appdata_from(std::env::var_os("APPDATA"), std::env::var_os("USERPROFILE"))
+}
+/// Without %APPDATA% the personal files would be written wherever the program
+/// happened to be started from. They go to the usual place under the profile
+/// of the user, or else to the folder of temporary files.
+fn appdata_from(appdata: Option<std::ffi::OsString>, profile: Option<std::ffi::OsString>) -> PathBuf {
+    let set = |v: Option<std::ffi::OsString>| v.filter(|v| !v.is_empty()).map(PathBuf::from);
+    set(appdata)
+        .or_else(|| set(profile).map(|p| p.join("AppData").join("Roaming")))
+        .unwrap_or_else(|| std::env::temp_dir().join("Iyun-data"))
+}
+/// A request that fails in a way that nobody foresaw is answered as an error,
+/// so that the thread which answers stays alive and the page is not left
+/// waiting for ever.
+pub(crate) fn guarded(work: impl FnOnce() -> Value) -> Value {
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(work)).unwrap_or_else(|_| {
+        json!({"error":"תקלה פנימית בבקשה הזאת. אפשר להמשיך לעבוד. אם היא חוזרת, כדאי לסגור את עיון ולפתוח שוב"})
+    })
 }
 fn config() -> PathBuf {
     appdata()
@@ -1140,7 +1157,7 @@ fn main() {
                     continue;
                 }
                 let reset = matches!(msg["op"].as_str(), Some("pick" | "start" | "wordsPlace"));
-                let mut v = app.request(msg).unwrap_or_else(failure);
+                let mut v = guarded(|| app.request(msg).unwrap_or_else(failure));
                 if reset && v["error"].is_null() && v["cancel"] != true {
                     search.invalidate();
                 }

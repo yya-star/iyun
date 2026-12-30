@@ -70,7 +70,18 @@ impl Library {
     }
 
     pub fn open(path: &Path) -> Result<Self> {
-        let c = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+        // A database kept with a write-ahead log gets two files beside it from
+        // whoever opens it, even only to read. Such a one is opened so that
+        // nothing is written in the folder of Otzaria.
+        let mut head = [0u8; 20];
+        let logged = std::fs::File::open(path)
+            .and_then(|mut f| std::io::Read::read_exact(&mut f, &mut head))
+            .is_ok_and(|_| head[18] == 2 || head[19] == 2);
+        let c = if logged {
+            crate::own::peek(path)?
+        } else {
+            Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY)?
+        };
         c.execute_batch("pragma query_only=on; pragma trusted_schema=off;")?;
         let has = |name: &str| {
             c.query_row(

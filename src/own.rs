@@ -177,7 +177,7 @@ fn mark(p: &Path) -> Option<(u64, i64)> {
     Some((m.len(), t.as_millis() as i64))
 }
 /// Open a database of Otzaria so that nothing at all is written beside it.
-fn peek(p: &Path) -> Result<Connection> {
+pub(crate) fn peek(p: &Path) -> Result<Connection> {
     let mut wal = p.as_os_str().to_owned();
     wal.push("-wal");
     let busy = std::fs::metadata(&wal).is_ok_and(|m| m.len() > 0);
@@ -500,7 +500,10 @@ impl Library {
     pub fn own_file(&self, bid: i64) -> Option<PathBuf> {
         let list = self.files.as_ref()?.list.borrow();
         let s = list.get(&bid)?;
-        (s.path.is_absolute() && s.path.is_file()).then(|| s.path.clone())
+        // Only a document is handed to another program, never a program or a
+        // script that a changed list of books might name.
+        let document = files::kind(&files::extension(&s.path)).is_some();
+        (document && s.path.is_absolute() && s.path.is_file()).then(|| s.path.clone())
     }
     /// Changes with the text of a book. None when its file is missing.
     pub(crate) fn own_mark(&self, bid: i64) -> Option<u64> {
@@ -911,6 +914,25 @@ mod tests {
         assert_eq!(off["total"], 0, "{off}");
         CHOSEN.with(|c| *c.borrow_mut() = None);
         drop((app, again));
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+    #[test]
+    fn only_documents_are_given_to_another_program() {
+        let dir = library("outside");
+        otzaria(&dir);
+        // A list of books that was changed to name a script as the file of a
+        // book whose lines are kept in the database.
+        let script = dir.join("mine").join("run.bat");
+        std::fs::write(&script, b"echo").unwrap();
+        let c = Connection::open(dir.join("databases").join("user_books.db")).unwrap();
+        c.execute("update book set filePath=? where id=2", [script.to_string_lossy()]).unwrap();
+        drop(c);
+        let mut app = App::default();
+        app.load(dir.join("seforim.db"), false).unwrap();
+        let own = app.own.as_ref().unwrap();
+        assert_eq!(own.own_file(-2), None, "a script is not opened");
+        assert!(own.own_file(-5).is_some_and(|p| p.ends_with("scan.pdf")), "a PDF file is");
+        drop(app);
         std::fs::remove_dir_all(dir).unwrap();
     }
     #[test]
