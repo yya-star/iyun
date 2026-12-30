@@ -85,12 +85,14 @@ async function pick() {
   }
   connect(v);
   lastSearch = {};
+  const searching = searchPageOpen();
   if (viewing("search")) openSearch();
   if (viewing("books")) openTree();
   let query = q.value;
   tabs = [];
   shut = [];
   show(-1);
+  if (searching) openSearch();
   if (query.trim()) openRef(query);
   else notice("המאגר חובר");
 }
@@ -461,6 +463,7 @@ async function openRef(t, newTab = false) {
     flashLine($("section").children[v.focus]);
 }
 function show(i) {
+  closeSearchPage();
   if (tabs[i]?.stub) return wake(i);
   reading.snapshot();
   reading.unbind();

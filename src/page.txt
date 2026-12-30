@@ -17,6 +17,7 @@ logic: ui/peek.js          # quoted sources, peeking at a comment, links in the 
 logic: ui/study.js         # the two study sides of Tur and Shulchan Aruch, parallel seifim
 logic: ui/line-notes.js    # notes tied to a line, backup and restore of notes to a file
 logic: ui/library.js       # the whole library by branches, cross references
+logic: ui/search-where.js # where the search stands: side pane, window or the middle; the chosen books
 logic: ui/search.js        # word search and its results, moving between results while reading
 logic: ui/moving.js        # books of the user's own, a commentary beside its base, moving between passages
 logic: ui/study-sets.js    # study sets: the open tabs under a name

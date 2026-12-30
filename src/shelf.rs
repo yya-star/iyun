@@ -785,6 +785,28 @@ impl Library {
             .collect::<rusqlite::Result<Vec<_>>>()?;
         Ok(json!({"cats":cats,"books":books}))
     }
+    /// Every book of a category and of the categories in it.
+    pub(crate) fn books_under(&self, cat: i64) -> Result<Vec<i64>> {
+        let mut st = self.c.prepare(
+            "with recursive under(id) as (select ?1 union select c.id from category c join under u on c.parentId=u.id)
+             select b.id from book b join under u on b.categoryId=u.id",
+        )?;
+        let ids = st.query_map([cat], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
+        Ok(ids)
+    }
+    /// Where a chosen book or category stands now. A new release of the
+    /// library may number them anew, so that the title decides; None when it
+    /// is not there, or when a few have this title and none has the number.
+    pub(crate) fn still(&self, cat: bool, id: i64, title: &str) -> Result<Option<i64>> {
+        let table = if cat { "category" } else { "book" };
+        let mut st = self.c.prepare(&format!("select id from {table} where title=?"))?;
+        let ids = st.query_map([title], |r| r.get(0))?.collect::<rusqlite::Result<Vec<i64>>>()?;
+        Ok(match ids[..] {
+            _ if ids.contains(&id) => Some(id),
+            [one] => Some(one),
+            _ => None,
+        })
+    }
     /// The headings above one line, from the outermost inwards.
     pub(crate) fn headings_over(&self, bid: i64, line: i64) -> Result<Vec<Toc>> {
         let mut chain: Vec<Toc> = vec![];

@@ -831,6 +831,27 @@ mod tests {
         assert_eq!(r["total"], 1, "{r}");
         assert_eq!(r["ownOnly"], true);
         assert!(r["items"][0]["ref"].as_str().unwrap().contains("שיעורים"), "{r}");
+        // Only in chosen books, or in a whole category; also of the user's own.
+        std::fs::write(dir.join("mine").join("אחר.txt"), "# פתיחה\nעוד בדין הנאה").unwrap();
+        let mut two = App::default();
+        two.load(dir.join("seforim.db"), false).unwrap();
+        let mut total = |within| two.request(json!({"op":"words","q":"הנאה","within":within})).unwrap()["total"].clone();
+        assert_eq!(total(json!(null)), 2);
+        let bid = r["items"][0]["bid"].clone();
+        assert_eq!(total(json!({"books":[bid]})), 1);
+        let mut third = App::default();
+        third.load(dir.join("seforim.db"), false).unwrap();
+        let cats = third.request(json!({"op":"browse"})).unwrap()["cats"].clone();
+        let own = cats.as_array().unwrap().iter().find(|c| c[1] == ROOT).unwrap()[0].clone();
+        assert!(own.as_i64().unwrap() < 0);
+        assert_eq!(total(json!({"cats":[own],"books":[]})), 2);
+        // They are found again by name when the numbers are others.
+        let title = third.request(json!({"op":"about","bid":bid})).unwrap()["title"].clone();
+        let v = third.request(json!({"op":"chosen","items":[{"id":-5,"title":title},{"id":own,"title":ROOT,"cat":true},{"id":7777,"title":"אין כזה"}]})).unwrap();
+        assert_eq!(v["items"][0]["id"], bid, "{v}");
+        assert_eq!(v["items"][1], json!({"id":own,"title":ROOT,"cat":true}), "{v}");
+        assert_eq!(v["items"][2]["gone"], true, "{v}");
+        drop((two, third));
         let none = app.request(json!({"op":"words","q":"מילה שאיננה"})).unwrap();
         assert_eq!(none["total"], 0);
         // Switched off in the settings: as before, the index is asked for.

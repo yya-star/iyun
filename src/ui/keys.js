@@ -10,6 +10,7 @@ document.onkeydown = (e) => {
     return;
   }
   if (e.key == "Escape") {
+    if (closeSearchPage()) return;
     if (document.activeElement === id("filterComments")) {
       id("findComment").click();
       return;
@@ -27,6 +28,7 @@ document.onkeydown = (e) => {
   }
   if (e.ctrlKey && e.code == "KeyL") {
     e.preventDefault();
+    if (!current()) closeSearchPage();
     q.focus({ preventScroll: true });
     q.select();
   }
@@ -40,10 +42,11 @@ document.onkeydown = (e) => {
   const command = keyCommand(e);
   if (command) {
     e.preventDefault();
+    if (!BESIDE_SEARCH.includes(command.id)) closeSearchPage();
     command.run();
     return;
   }
-  if (!current()) return;
+  if (!current() || searchPageOpen()) return;
   if (
     e.ctrlKey &&
     ["Equal", "Minus", "NumpadAdd", "NumpadSubtract"].includes(e.code)

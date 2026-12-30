@@ -460,12 +460,21 @@ impl Open {
             .retain(|bid, _| nodes.iter().any(|n| n.book == Some(*bid)));
         Ok(())
     }
-    /// Search the user's own books, line by line. Returns also how many of
-    /// them could not be read.
-    fn own_hits(&mut self, lib: &Library, look: &Look, out: &mut Vec<u64>) -> usize {
+    /// Search the user's own books, line by line, or only those that `inside`
+    /// has. Returns also how many of them could not be read.
+    fn own_hits(
+        &mut self,
+        lib: &Library,
+        look: &Look,
+        inside: Option<&[bool]>,
+        out: &mut Vec<u64>,
+    ) -> usize {
         let mut unread = 0;
         let mut kept = self.own.values().map(Own::size).sum::<usize>();
         for at in self.fixed.1..self.shelf.len() {
+            if inside.is_some_and(|l| l.get(at) != Some(&true)) {
+                continue;
+            }
             let Some(bid) = self.nodes[self.shelf[at]].book else {
                 continue;
             };
@@ -965,9 +974,28 @@ impl Words {
         // Without an index the user's own books are still searched, unless
         // this was switched off, or the search is in books of the library.
         let within = &msg["within"];
+        // Only some of the books: those of one author, or books and whole
+        // categories that the reader chose.
+        let only = match (within["books"].as_array(), within["cats"].as_array()) {
+            (None, None) => None,
+            (books, cats) => {
+                let ids = |l: Option<&Vec<Value>>| {
+                    l.into_iter().flatten().filter_map(Value::as_i64).collect::<Vec<_>>()
+                };
+                let mut all = ids(books).into_iter().collect::<HashSet<_>>();
+                for cat in ids(cats) {
+                    match (own, cat < 0) {
+                        (Some(own), true) => all.extend(own.books_under(cat)?),
+                        (None, true) => {}
+                        _ => all.extend(lib.books_under(cat)?),
+                    }
+                }
+                Some(all)
+            }
+        };
         let own_only = msg["ownWithoutIndex"].as_bool().unwrap_or(true)
             && within["bid"].is_null()
-            && within["books"].is_null();
+            && only.as_ref().is_none_or(|l| l.iter().all(|b| *b < 0));
         let o = self.ready(lib, db, own_only)?;
         o.attach(own)?;
         if o.searcher.is_none() && o.shelf.len() == o.fixed.1 {
@@ -988,17 +1016,23 @@ impl Words {
             }
             None => None,
         };
-        // Or only some of the books, as those of one author.
-        let only = within["books"]
-            .as_array()
-            .map(|l| l.iter().filter_map(Value::as_i64).collect::<HashSet<_>>());
         let inside = only.as_ref().map(|only| {
             o.shelf
                 .iter()
                 .map(|n| o.nodes[*n].book.is_some_and(|b| only.contains(&b)))
                 .collect::<Vec<_>>()
         });
-        let own = own.filter(|_| only.is_none());
+        // How many of these books the index does not have.
+        let absent = match &inside {
+            None => o.absent,
+            Some(inside) if o.searcher.is_some() => {
+                let held = o.books.iter().copied().collect::<HashSet<_>>();
+                let missing = |i: &usize| inside[*i] && !held.contains(&(*i as u32));
+                (0..o.fixed.1).filter(missing).count()
+            }
+            Some(_) => 0,
+        };
+        let own = own.filter(|_| only.as_ref().is_none_or(|l| l.iter().any(|b| *b < 0)));
         // Files may change at any time, so that these are always looked at.
         let marks = own.filter(|_| scope.is_none()).map_or(0, |own| own.own_marks());
         let without = msg["without"].as_str().unwrap_or("");
@@ -1027,7 +1061,7 @@ impl Words {
                         loose,
                         how,
                     };
-                    o.unread = o.own_hits(own, &look, &mut all)
+                    o.unread = o.own_hits(own, &look, inside.as_deref(), &mut all)
                 }
                 let all = Rc::new(all);
                 o.last = Some((key, all.clone()));
@@ -1074,7 +1108,7 @@ impl Words {
         }
         let next = (from + items.len() < page.len()).then_some(from + items.len());
         Ok(
-            json!({"items":items,"next":next,"total":page.len(),"parts":parts,"path":path,"absent":o.absent,"unread":o.unread,"ownOnly":o.searcher.is_none(),"noText":own.map_or(0,|o|o.scanned_books().len())}),
+            json!({"items":items,"next":next,"total":page.len(),"parts":parts,"path":path,"absent":absent,"unread":o.unread,"ownOnly":o.searcher.is_none(),"noText":own.map_or(0,|o|o.scanned_books().len())}),
         )
     }
 }

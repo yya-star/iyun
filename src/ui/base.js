@@ -109,6 +109,8 @@ let prefs = {
   quietGlosses: true,
   followWords: false,
   railNames: false,
+  searchPlace: "side",
+  searchIn: [],
   smallRails: false,
   oneScroll: false,
   multiComments: false,

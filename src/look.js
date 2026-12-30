@@ -200,6 +200,7 @@ const after = {
   repaint: () => repaint(),
   sides: () => restoreSides(),
   bars: () => drawShell(),
+  searchPlace: () => leaveSearch(),
   pane: () => current()?.groups && drawPane(current()),
   paint: () => {
     repaint();
@@ -250,6 +251,7 @@ const OPTIONS = [
   ["noteInk", "work", "סימון מקומות שיש עליהם הערה", "קו מתחת למילים ועיפרון בסוף השורה", null, { after: "paint", isNew: 1 }],
   ["arrows", "work", "חצים עוברים בין קטעים", "אחרי לחיצה על שורה או על פירוש. בכיבוי החצים גוללים", null, { isNew: 1 }],
   ["preview", "work", "תצוגה מקדימה לתוצאות חיפוש", "ריחוף על תוצאה מציג את השורות שסביבה, לפני הפתיחה"],
+  ["searchPlace", "work", "מקום החיפוש ותוצאותיו", "בסרגל הצד לצד הטקסט, בחלונית שנפתחת מעל הדף, או באזור העיון עצמו, שחוזר בפתיחת תוצאה או ב־Esc", pick_(SEARCH_PLACES), { after: "searchPlace" }],
   ["walk", "work", "מעבר בין תוצאות חיפוש בזמן הקריאה", "פס קטן עם התוצאה הבאה והקודמת. גם F3 ו־Shift+F3", null, { after: "walk", isNew: 1 }],
   ["trail", "screen", "נתיב מעל המקור", "המדף, הספר והסימן. לחיצה על כל שלב פותחת את השכנים שלו", null, { after: "trail" }],
   ["week", "screen", "התאריך ופרשת השבוע בדף הבית", "עם שניים מקרא ואחד תרגום לכל יום, וסימון מה נלמד", null, { after: "week" }],
