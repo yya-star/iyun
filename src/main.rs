@@ -41,6 +41,10 @@ pub static TESTING: AtomicBool = AtomicBool::new(false);
 /// Whether the text of PDF files of the user's own is read, as the setting
 /// says. Off, such files open in another program, as before.
 pub static PDF_TEXT: AtomicBool = AtomicBool::new(true);
+/// The switch above is one for the whole program. The tests run side by side,
+/// so a test that turns it, or that needs it as it is, holds this meanwhile.
+#[cfg(test)]
+pub static PDF_SWITCH: std::sync::Mutex<()> = std::sync::Mutex::new(());
 /// A file dialog of Windows, which under test answers as if cancelled.
 #[cfg(windows)]
 struct Dialog(Option<rfd::FileDialog>);

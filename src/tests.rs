@@ -221,6 +221,8 @@ fn the_personal_file_is_served_without_a_library() {
         assert!(!crate::personal(Some(op)), "{op}");
     }
     assert!(!crate::personal(None));
+    // Reading the settings sets the switch of PDF files, as they say.
+    let _switch = crate::PDF_SWITCH.lock();
     let mut app = App::default();
     assert!(app.lib.is_none());
     let r = app.request(json!({"op":"preferences"})).unwrap();
@@ -855,6 +857,8 @@ fn stepping_by_line_order() {
 /// that is missing, or no longer describes the books as they are.
 #[test]
 fn words_through_a_foreign_index() {
+    // Among its books is a PDF file, read or not by the switch.
+    let _switch = crate::PDF_SWITCH.lock();
     use tantivy::{doc, schema::*, Index};
     let dir = std::env::temp_dir().join(format!("iyun-words-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);

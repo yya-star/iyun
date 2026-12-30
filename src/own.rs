@@ -986,6 +986,7 @@ mod tests {
     fn pdf_files_by_page() {
         // A PDF with text is searched, and a hit is named by its page. A
         // scanned one has no lines, opens in another program and is noted.
+        let _switch = crate::PDF_SWITCH.lock();
         let dir = library("pdf");
         let data = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/data/pdf");
         for f in ["mixed.pdf", "scanned.pdf"] {
@@ -1109,6 +1110,7 @@ mod tests {
     fn unreadable_pdf_files_open_outside() {
         // A damaged file, one locked by a password and one too big: each is
         // offered to another program, with what went wrong.
+        let _switch = crate::PDF_SWITCH.lock();
         let dir = library("pdfbad");
         let data = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/data/pdf");
         let mine = dir.join("mine");
