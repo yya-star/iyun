@@ -1,6 +1,6 @@
 [package]
 name="iyun"
-version="2.1.0"
+version="2.2.0"
 edition="2021"
 [dependencies]
 rusqlite={version="0.35",features=["bundled"]}

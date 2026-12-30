@@ -1169,7 +1169,7 @@ fn main() {
         }
     });
     let window = WindowBuilder::new()
-        .with_title("עיון 2.1")
+        .with_title("עיון 2.2")
         .with_inner_size(LogicalSize::new(1080., 760.))
         .with_min_inner_size(LogicalSize::new(550., 475.))
         .with_visible(false)

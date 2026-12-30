@@ -3,7 +3,7 @@
 Unicode true
 !include MUI2.nsh
 !include LogicLib.nsh
-!define VERSION "2.1"
+!define VERSION "2.2"
 !ifndef EXE
   !define EXE "target\release\iyun.exe"
 !endif

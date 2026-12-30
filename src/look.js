@@ -286,7 +286,7 @@ const TABS = {
   screen: "חלוניות ודף הבית",
   tools: "כפתורים",
   start: "פתיחה ונתונים",
-  fresh: "חדש ב־2.1",
+  fresh: "חדש ב־2.2",
 };
 function setOption(o, value) {
   prefs[o.key] = value;
@@ -472,7 +472,9 @@ function settings(tab) {
     }
     if (settingsTab === "fresh")
       main.append(
-        node("h4", "בגרסה 2.1"),
+        node("h4", "בגרסה 2.2"),
+        node("small", "תיקונים בלבד: הערה שנסגרה בלי שמירה אינה דורסת עוד הערה שמורה ומחכה כטיוטה, לשונית מוצמדת נשארת מוצמדת, סימנים בכתיב המקובל כמו ער ושדמ נפתחים, והתוכנה נפתחת גם כשקובץ ההעדפות פגום בחלקו."),
+        node("h4", "מגרסה 2.1"),
         node("small", "בחיפוש המילים אפשר לבחור ספרים או קטגוריות שלמות, שרק בהם ייעשה החיפוש. בתחתית הסרגל הימני יש כפתור לכל ההגדרות."),
         ...["searchPlace", "openingBold", "openingMarks", "smallRails"].map((k) => optionRow(option(k), draw)),
         node("h4", "מגרסה 2.0"),
@@ -518,7 +520,7 @@ function settings(tab) {
           Object.keys(TABS).forEach(resetOptions);
           draw();
         }),
-        node("small", "עיון 2.1 · הנתונים נשמרים במחשב זה בלבד. האיפוס אינו נוגע בהערות, בהדגשות ובמקורות השמורים."),
+        node("small", "עיון 2.2 · הנתונים נשמרים במחשב זה בלבד. האיפוס אינו נוגע בהערות, בהדגשות ובמקורות השמורים."),
       );
     dialog.scrollTop = top;
   };
@@ -843,16 +845,16 @@ function openActions() {
 // Said once, on the home page, with the way to switch each thing off.
 function drawFresh() {
   const box = id("fresh");
-  box.hidden = prefs.seen === "2.1" || !connection.path;
+  box.hidden = prefs.seen === "2.2" || !connection.path;
   if (box.hidden) return;
   const close = () => {
-    prefs.seen = "2.1";
+    prefs.seen = "2.2";
     save();
     box.hidden = true;
   };
   box.replaceChildren(
-    node("strong", "חדש בעיון 2.1"),
-    node("span", "חיפוש רק בספרים שבוחרים, תוצאות החיפוש בסרגל, בחלונית או באזור העיון, הדגשה וסימון של דיבור המתחיל, וכפתור לכל ההגדרות בסרגל הימני.", "grow"),
+    node("strong", "חדש בעיון 2.2"),
+    node("span", "גרסת תיקונים: הערה שנסגרה בלי שמירה אינה דורסת עוד הערה שמורה ומחכה כטיוטה, לשונית מוצמדת נשארת מוצמדת, סימנים בכתיב המקובל כמו ער ושדמ נפתחים, והתוכנה נפתחת גם כשקובץ ההעדפות פגום בחלקו.", "grow"),
     button("לחיפוש", () => {
       close();
       openSearch();
