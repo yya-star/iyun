@@ -54,6 +54,9 @@ def browser_ready():
 
 def main():
     without_browser = "--without-browser" in sys.argv
+    # The code is kept as `cargo fmt` writes it, so that a change shows only
+    # what it changes.
+    step("Rust formatting", ["cargo", "fmt", "--check"])
     built = step("Rust tests", ["cargo", "test", "--locked"])
     built = step("debug build", ["cargo", "build", "--locked"]) and built
     if not built:

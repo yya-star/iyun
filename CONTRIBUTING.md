@@ -21,7 +21,7 @@
     cargo build --locked
     python tests/check.py
 
-`tests/check.py` בונה ומריץ את בדיקות Rust, את בדיקות הממשק בדף מדומה ואת בדיקות הממשק ב־Chromium. ההכנה פעם אחת: `npm ci --prefix tests/dom`, `python -m pip install playwright`, `python -m playwright install chromium`. אותה בדיקה רצה ב־GitHub Actions ב־Windows בכל דחיפה.
+`tests/check.py` בודק שקוד Rust מעוצב כפי ש־`cargo fmt` כותב אותו, בונה ומריץ את בדיקות Rust, את בדיקות הממשק בדף מדומה ואת בדיקות הממשק ב־Chromium. ההכנה פעם אחת: `npm ci --prefix tests/dom`, `python -m pip install playwright`, `python -m playwright install chromium`. אותה בדיקה רצה ב־GitHub Actions ב־Windows בכל דחיפה.
 
 ## חובה
 
