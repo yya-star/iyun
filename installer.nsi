@@ -62,6 +62,8 @@ Section "עיון" Main
   Call WaitClosed
   SetOutPath "$INSTDIR"
   File "/oname=Iyun.exe" "${EXE}"
+  ; The guide has the version in its name: the one of an older version goes.
+  Delete "$INSTDIR\Iyun-*-Guide-HE.md"
   File "Iyun-${VERSION}-Guide-HE.md"
   WriteUninstaller "$INSTDIR\Uninstall.exe"
   CreateShortcut "$SMPROGRAMS\עיון.lnk" "$INSTDIR\Iyun.exe"
@@ -98,7 +100,7 @@ SectionEnd
 Section "Uninstall"
   Call un.WaitClosed
   Delete "$INSTDIR\Iyun.exe"
-  Delete "$INSTDIR\Iyun-${VERSION}-Guide-HE.md"
+  Delete "$INSTDIR\Iyun-*-Guide-HE.md"
   Delete "$INSTDIR\Uninstall.exe"
   RMDir "$INSTDIR"
   Delete "$SMPROGRAMS\עיון.lnk"

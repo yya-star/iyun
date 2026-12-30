@@ -1,7 +1,8 @@
 """Small changes of the view, with the real layout of Chromium: the icon of
 the sync of each commentator, names on the side strips, all the
 commentators in one scroll, a commentator under the source, the classic
-top bar with names, and the wide page for writing a note. Run after cargo build, like interface.py."""
+top bar with names, the wide page for writing a note, and the menu of the
+right button. Run after cargo build, like interface.py."""
 import sys, tempfile
 from pathlib import Path
 from interface import run
@@ -10,6 +11,54 @@ from interface import run
 def seed(db):
     # Long commentaries, so that each one would need a scroll of its own.
     db.execute("update line set content=content||? where bookId in (10,11)", (" בדיקה ארוכה" * 400,))
+
+
+def right_menu(page):
+    """The menu takes away the choice it made, and leaves the reader's own."""
+    page.evaluate("openRef('יוד קי ג-ה')")
+    page.wait_for_selector("section p")
+    page.evaluate("current().line=null;getSelection().removeAllRanges()")
+    line = page.locator("section p").nth(1)
+    chosen = lambda: page.evaluate("getSelection().toString().trim()")
+    # In the middle of the words, wherever they stand in the line.
+    at = page.evaluate("(p=>{const c=rangeIn(p,3,5).getBoundingClientRect();return [c.left+c.width/2,c.top+c.height/2]})(document.querySelectorAll('section p')[1])")
+    right = lambda: page.mouse.click(*at, button="right")
+    right()
+    assert page.locator("#menu").is_visible() and chosen(), "the right button chooses the line"
+    page.keyboard.press("Escape")
+    assert not page.locator("#menu").is_visible() and not chosen(), "Escape closes the menu and its choice"
+    page.mouse.click(*at)
+    page.wait_for_timeout(100)
+    assert page.evaluate("current().line") == 1, "one click then chooses the line"
+    page.evaluate("current().line=null")
+    # A press on the same line, on the side that the menu does not cover.
+    right()
+    box = line.bounding_box()
+    page.mouse.move(box["x"] + box["width"] - 4, box["y"] + box["height"] / 2)
+    page.mouse.down()
+    assert not page.locator("#menu").is_visible() and not chosen(), "so does a press on the line itself"
+    page.mouse.up()
+    # Words that the reader chose stay, and an action of the menu has them.
+    ends = page.evaluate("(p=>{const c=rangeIn(p,0,9).getBoundingClientRect();return [c.right-2,c.left+2,c.top+c.height/2]})(document.querySelectorAll('section p')[1])")
+    page.mouse.move(ends[0], ends[2])
+    page.mouse.down()
+    page.mouse.move((ends[0] + ends[1]) / 2, ends[2], steps=4)
+    page.mouse.move(ends[1], ends[2], steps=4)
+    page.mouse.up()
+    page.wait_for_selector("#acts:not([hidden])")
+    own = chosen()
+    whole = page.evaluate("bodyText(document.querySelectorAll('section p')[1]).trim()")
+    right()
+    assert page.locator("#menu").is_visible() and not page.locator("#acts").is_visible(), "the menu stands instead of the bar of words"
+    page.keyboard.press("Escape")
+    assert not page.locator("#menu").is_visible(), "one Escape closes it"
+    assert own and own != whole and chosen() == own, "the reader's own choice stays"
+    page.evaluate("getSelection().removeAllRanges()")
+    right()
+    page.locator("#menu button", has_text="הערה על המילים").click()
+    page.wait_for_selector(".noteForm textarea")
+    assert page.evaluate("!!draft.base.words"), "an action of the menu still has the words"
+    page.evaluate("draft=null;dialog.open&&dialog.close();getSelection().removeAllRanges()")
 
 
 def check(page):
@@ -78,6 +127,7 @@ def check(page):
     linked = page.locator("section p.linked")
     if linked.count():
         assert page.evaluate("getComputedStyle(document.querySelector('section p.linked')).borderBottomWidth") == "0px"
+    right_menu(page)
     print("Views passed")
 
 

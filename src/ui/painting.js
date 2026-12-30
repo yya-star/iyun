@@ -548,6 +548,7 @@ document.addEventListener("contextmenu", (e) => {
   if (!p || dialog.open || p.closest(".locked")) return;
   e.preventDefault();
   const sel = window.getSelection();
+  let undo = null;
   if (sel.isCollapsed || !sel.getRangeAt(0).intersectsNode(p)) {
     const at = document.caretRangeFromPoint(e.clientX, e.clientY),
       node = bodyNodes(p).find((t) => t.n === at?.startContainer);
@@ -564,10 +565,17 @@ document.addEventListener("contextmenu", (e) => {
     if (!r) return;
     sel.removeAllRanges();
     sel.addRange(r);
+    // Chosen here and not by the reader, so it goes with the menu: otherwise
+    // the next click on the line only clears it and does not choose the line.
+    undo = () => sel.removeAllRanges();
   }
   if (prefs.rightMenu) {
     const list = chosen();
-    if (list.length) return menuAt(e.clientX, e.clientY, wordItems(list), p);
+    if (list.length) {
+      // The menu stands instead of the bar of words, and Escape closes it.
+      hideActs();
+      return menuAt(e.clientX, e.clientY, wordItems(list), p, undo);
+    }
   }
   showActs();
 });
