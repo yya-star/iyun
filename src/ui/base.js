@@ -110,6 +110,7 @@ let prefs = {
   openingBold: null,
   openingMarks: null,
   quietGlosses: true,
+  headCopy: true,
   followWords: false,
   railNames: false,
   searchPlace: "side",

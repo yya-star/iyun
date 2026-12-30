@@ -251,6 +251,35 @@ test("a commentator opens as the text itself, in a new tab", async (p) => {
   ok(p.$$(".tab").length === tabs + 1, "a new tab");
   ok(p.eval("current().label").startsWith(title.split(" ")[0]), "with the commentator: " + p.eval("current().label") + " / " + title);
 });
+test("the copy button stands beside the book in the heading of a commentator", async (p) => {
+  await p.openRef("יוד קי ג-ה");
+  p.eval("window.copied=[];copyText=(t,l)=>copied.push(t)");
+  const set = async (on) => { p.eval("setOption(OPTIONS.find(o=>o.key==='headCopy')," + on + ")"); await p.settle(); };
+  p.key("F7");
+  await p.settle();
+  p.eval("current().which='all';drawGlosses(current())");
+  await p.settle();
+  const books = () => p.$$("#glosses .readingBook"),
+    own = (b) => b.querySelectorAll(".gloss .row button").length;
+  ok(books().length > 1, "several commentators");
+  for (const b of books()) {
+    const copy = b.querySelector(".readingHead .headCopy"),
+      cards = [...b.querySelectorAll(".gloss")];
+    ok(copy?.nextElementSibling?.classList.contains("openAsMain"), "beside the book");
+    p.eval("copied.length=0");
+    p.click(copy);
+    const got = p.eval("copied[0]");
+    ok(cards.every((c) => got.includes(c.querySelector(".row").title)), "with the place of each comment");
+    ok(got.split("\n\n").length === cards.length, "all that is shown: " + cards.length);
+    ok(own(b) === (cards.length > 1 ? cards.length : 0), "one of several can still be copied alone");
+  }
+  await set(false);
+  ok(!p.$(".headCopy") && books().every((b) => own(b) === b.querySelectorAll(".gloss").length), "off: by each comment, as before");
+  await set(true);
+  p.eval("layout(current()).below=[selected(current())[0].title];drawGlosses(current())");
+  await p.settle();
+  ok(p.$("#belowSource .belowGroup .headCopy + .openAsMain"), "also under the source");
+});
 test("the button of the left strip writes a note on the line being read", async (p) => {
   await p.openRef("יוד קי ג-ה");
   ok(p.$("#railL #railNote"), "the button stands in the left strip");
