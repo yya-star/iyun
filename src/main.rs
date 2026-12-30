@@ -1,4 +1,7 @@
 #![cfg_attr(windows, windows_subsystem = "windows")]
+// Much of the program serves the window, which is built for Windows only.
+// Elsewhere, where only the engine and its tests are built, it is not dead.
+#![cfg_attr(not(windows), allow(dead_code, unused_imports))]
 mod about;
 mod anchors;
 mod beside;

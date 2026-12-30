@@ -94,7 +94,7 @@ pub fn pages(pages: &[String]) -> Vec<Row> {
 fn unicode(b: &[u8]) -> Result<String> {
     let wide = |b: &[u8], little: bool| {
         let units = b
-            .chunks_exact(2)
+            .as_chunks::<2>().0.iter()
             .map(|c| {
                 if little {
                     u16::from_le_bytes([c[0], c[1]])

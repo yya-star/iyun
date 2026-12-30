@@ -647,7 +647,9 @@ impl Library {
                 list: whole,
             });
         }
-        let mut near: Vec<(u32, std::cmp::Reverse<usize>, usize, String, Option<i64>)> = vec![];
+        // How far the name is, how much of it was typed, its place, and the book.
+        type Near = (u32, std::cmp::Reverse<usize>, usize, String, Option<i64>);
+        let mut near: Vec<Near> = vec![];
         for cut in 1..=list.len().min(6) {
             let asked = list[..cut].join(" ").chars().collect::<Vec<_>>();
             let most = match asked.len() {

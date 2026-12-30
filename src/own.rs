@@ -1041,7 +1041,7 @@ mod tests {
             let out = e.downcast_ref::<Outside>();
             assert!(out.is_some_and(|o| o.why.is_some()), "{name}: {e}");
             assert!(e.to_string().starts_with("עיון לא הצליחה לקרוא"), "{name}: {e}");
-            assert_eq!(crate::failure(e)["outside"].is_i64(), true, "{name}");
+            assert!(crate::failure(e)["outside"].is_i64(), "{name}");
         }
         // A file that took too long is offered the same way.
         let slow: Result<Vec<String>> = Err("קריאת קובץ ה־PDF ארכה יותר מדי".into());

@@ -148,9 +148,7 @@ impl Library {
             bases: Default::default(),
             tocs: Default::default(),
             tur_titles: titles
-                .iter()
-                .cloned()
-                .filter(|(_, title)| {
+                .iter().filter(|&(_, title)| {
                     let t = norm(title);
                     [
                         "בית ",
@@ -168,7 +166,7 @@ impl Library {
                     .iter()
                     .any(|p| t.starts_with(p))
                         || matches!(t.as_str(), "בח" | "בי" | "הבח" | "דמ")
-                })
+                }).cloned()
                 .collect(),
             tur_cache: Default::default(),
             combined_tur,
@@ -321,8 +319,8 @@ impl Library {
         } else {
             self.bounds(h, id)?
         };
-        let span = if h.book.kind != 'B' && h.b.is_some() {
-            let li = self.exact(id, h.a, h.b.unwrap())?;
+        let span = if let Some(b) = h.b.filter(|_| h.book.kind != 'B') {
+            let li = self.exact(id, h.a, b)?;
             if let (Some(i), Some((lo, hi))) = (li, bounds) {
                 if !(lo..hi).contains(&i) {
                     return Err("סתירה בין האינדקס לתוכן העניינים".into());
@@ -899,7 +897,7 @@ impl Library {
             };
             matches.push((score, row.get::<_, i64>(0)?, title));
         }
-        matches.sort_by(|a, b| b.0.cmp(&a.0));
+        matches.sort_by_key(|m| std::cmp::Reverse(m.0));
         let Some((score, id, title)) = matches.first() else {
             return Err(
                 format!("לא נמצאה מהדורה מזוהה של {} בחלק {}", d.names[0], d.section).into(),
@@ -1272,7 +1270,7 @@ impl Library {
                     id,
                     &self.books,
                     self.toc,
-                    &norm(&title),
+                    &norm(title),
                     split.then_some(b.title.as_str()),
                 )?;
                 self.tur_cache.borrow_mut().insert(key.clone(), map);
