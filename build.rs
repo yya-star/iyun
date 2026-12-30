@@ -30,9 +30,23 @@ fn page() {
             _ => panic!("src/page.txt: unknown line {line}"),
         }
     }
+    // The version is written in Cargo.toml only. The page takes it from here.
+    let version = format!(
+        "{}.{}",
+        std::env::var("CARGO_PKG_VERSION_MAJOR").unwrap(),
+        std::env::var("CARGO_PKG_VERSION_MINOR").unwrap()
+    );
+    let logic = format!("const VERSION = \"{version}\";\n{logic}");
     let html = read("ui.html");
     assert!(html.matches("/*STYLE*/").count() == 1 && html.matches("/*LOGIC*/").count() == 1);
     let html = html.replace("/*STYLE*/", &style).replace("/*LOGIC*/", &logic);
+    // The window is given the page as one text, and WebView2 takes no more
+    // than 2MB so. Long before that the page must be given in another way.
+    assert!(
+        html.len() < 1_500_000,
+        "the page is {} bytes; WebView2 takes up to 2MB as one text",
+        html.len()
+    );
     let out = std::path::PathBuf::from(std::env::var_os("OUT_DIR").unwrap()).join("page.html");
     std::fs::write(out, html).unwrap();
 }

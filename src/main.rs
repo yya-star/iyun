@@ -85,6 +85,14 @@ fn appdata_from(appdata: Option<std::ffi::OsString>, profile: Option<std::ffi::O
         .or_else(|| set(profile).map(|p| p.join("AppData").join("Roaming")))
         .unwrap_or_else(|| std::env::temp_dir().join("Iyun-data"))
 }
+/// The requests about the personal file: settings, notes and their backups.
+/// In the window they have a thread of their own, so that a note is saved at
+/// once also while a long file is being read.
+pub(crate) fn personal(op: Option<&str>) -> bool {
+    matches!(op, Some("preferences" | "changed" | "recover" | "save" | "days" | "day"))
+}
+/// The name of the program with its version, which is written in Cargo.toml only.
+pub(crate) const NAMED: &str = concat!("עיון ", env!("CARGO_PKG_VERSION_MAJOR"), ".", env!("CARGO_PKG_VERSION_MINOR"));
 /// A request that fails in a way that nobody foresaw is answered as an error,
 /// so that the thread which answers stays alive and the page is not left
 /// waiting for ever.
@@ -1148,29 +1156,41 @@ fn main() {
     let search = search_worker::SearchWorker::new(move |answer| {
         let _ = search_proxy.send_event(answer.to_string());
     });
-    let (tx, rx) = std::sync::mpsc::channel::<String>();
+    let (tx, rx) = std::sync::mpsc::channel::<Value>();
     std::thread::spawn(move || {
         let mut app = App::default();
-        for s in rx {
-            if let Ok(msg) = serde_json::from_str::<Value>(&s) {
-                let seq = msg["seq"].clone();
-                if msg["op"] == "words" && search.submit(app.path.clone(), msg.clone()) {
-                    continue;
-                }
-                let reset = matches!(msg["op"].as_str(), Some("pick" | "start" | "wordsPlace"));
-                let mut v = guarded(|| app.request(msg).unwrap_or_else(failure));
-                if reset && v["error"].is_null() && v["cancel"] != true {
-                    search.invalidate();
-                }
-                v["seq"] = seq;
-                if proxy.send_event(v.to_string()).is_err() {
-                    break;
-                }
+        for msg in rx {
+            let seq = msg["seq"].clone();
+            if msg["op"] == "words" && search.submit(app.path.clone(), msg.clone()) {
+                continue;
+            }
+            let reset = matches!(msg["op"].as_str(), Some("pick" | "start" | "wordsPlace"));
+            let mut v = guarded(|| app.request(msg).unwrap_or_else(failure));
+            if reset && v["error"].is_null() && v["cancel"] != true {
+                search.invalidate();
+            }
+            v["seq"] = seq;
+            if proxy.send_event(v.to_string()).is_err() {
+                break;
+            }
+        }
+    });
+    // The personal file is read and written on a thread of its own.
+    let (keep_tx, keep_rx) = std::sync::mpsc::channel::<Value>();
+    let keep_proxy = events.create_proxy();
+    std::thread::spawn(move || {
+        let mut app = App::default();
+        for msg in keep_rx {
+            let seq = msg["seq"].clone();
+            let mut v = guarded(|| app.request(msg).unwrap_or_else(failure));
+            v["seq"] = seq;
+            if keep_proxy.send_event(v.to_string()).is_err() {
+                break;
             }
         }
     });
     let window = WindowBuilder::new()
-        .with_title("עיון 2.2")
+        .with_title(NAMED)
         .with_inner_size(LogicalSize::new(1080., 760.))
         .with_min_inner_size(LogicalSize::new(550., 475.))
         .with_visible(false)
@@ -1182,7 +1202,13 @@ fn main() {
     window.set_visible(true);
     // The open source is named in the title bar and in the task bar.
     let naming = events.create_proxy();
-    let web = match wry::WebViewBuilder::new()
+    // What the view keeps for itself goes beside the personal files of the
+    // user, and not beside the program, where it may not be allowed to write.
+    let kept = std::env::var_os("LOCALAPPDATA")
+        .filter(|v| !v.is_empty())
+        .map(|v| PathBuf::from(v).join("Iyun").join("WebView"));
+    let context: &'static mut wry::WebContext = Box::leak(Box::new(wry::WebContext::new(kept)));
+    let web = match wry::WebViewBuilder::new_with_web_context(context)
         .with_document_title_changed_handler(move |t| {
             let _ = naming.send_event(json!({ "title": t }).to_string());
         })
@@ -1191,8 +1217,12 @@ fn main() {
         .with_ipc_handler(move |req| {
             if req.body() == "reading-saved" {
                 let _ = close_proxy.send_event("reading-saved".into());
-            } else {
-                let _ = tx.send(req.body().to_owned());
+            } else if let Ok(msg) = serde_json::from_str::<Value>(req.body()) {
+                let _ = if personal(msg["op"].as_str()) {
+                    keep_tx.send(msg)
+                } else {
+                    tx.send(msg)
+                };
             }
         })
         .build(&window)

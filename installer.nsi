@@ -3,7 +3,10 @@
 Unicode true
 !include MUI2.nsh
 !include LogicLib.nsh
-!define VERSION "2.2"
+; The version of Cargo.toml. A test checks that the two agree.
+!ifndef VERSION
+  !define VERSION "2.2"
+!endif
 !ifndef EXE
   !define EXE "target\release\iyun.exe"
 !endif
@@ -102,6 +105,11 @@ Section "Uninstall"
   Delete "$INSTDIR\Iyun.exe"
   Delete "$INSTDIR\Iyun-*-Guide-HE.md"
   Delete "$INSTDIR\Uninstall.exe"
+  ; What the view inside the window kept for itself: beside the program in
+  ; older versions, and beside the personal files since 2.2.
+  RMDir /r "$INSTDIR\Iyun.exe.WebView2"
+  RMDir /r "$LOCALAPPDATA\Iyun\WebView"
+  RMDir "$LOCALAPPDATA\Iyun"
   RMDir "$INSTDIR"
   Delete "$SMPROGRAMS\עיון.lnk"
   Delete "$DESKTOP\עיון.lnk"

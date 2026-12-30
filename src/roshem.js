@@ -470,7 +470,7 @@ async function ktavOf(v, want) {
     text: JSON.stringify({
       format: "ktav-yad",
       version: 1,
-      generator: "עיון 2.2",
+      generator: "עיון " + VERSION,
       docId: newId("d"),
       saved: now,
       meta: {

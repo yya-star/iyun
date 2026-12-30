@@ -107,6 +107,45 @@ fn two_books_of_one_name_are_told_apart() {
     drop(app);
     let _ = std::fs::remove_file(path);
 }
+/// The version is written in Cargo.toml. Whatever must repeat it agrees with it.
+#[test]
+fn one_version_everywhere() {
+    let version = concat!(env!("CARGO_PKG_VERSION_MAJOR"), ".", env!("CARGO_PKG_VERSION_MINOR"));
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+    let read = |name: &str| std::fs::read_to_string(root.join(name)).unwrap_or_else(|e| panic!("{name}: {e}"));
+    assert!(read("installer.nsi").contains(&format!("!define VERSION \"{version}\"")), "installer.nsi");
+    assert!(read("README.md").lines().next().unwrap().contains(&format!("עיון {version}")), "README.md");
+    let guide = read(&format!("Iyun-{version}-Guide-HE.md"));
+    assert!(guide.contains(&format!("# מדריך לעיון {version}")), "the guide");
+    assert_eq!(crate::NAMED, format!("עיון {version}"));
+    assert!(crate::PAGE.contains(&format!("const VERSION = \"{version}\";")), "the page");
+    // The page and the window take it from there, and do not write it again.
+    for name in ["src/look.js", "src/shells.js", "src/roshem.js", "src/more.js", "src/main.rs"] {
+        assert!(!read(name).contains(&format!("עיון {version}")), "{name} writes the version by hand");
+    }
+}
+/// The thread of the personal file has no library. Everything that is sent to
+/// it must be answered without one, and saving must be among it.
+#[test]
+fn the_personal_file_is_served_without_a_library() {
+    for op in ["preferences", "changed", "save", "recover", "days", "day"] {
+        assert!(crate::personal(Some(op)), "{op}");
+    }
+    for op in ["start", "words", "open", "pick"] {
+        assert!(!crate::personal(Some(op)), "{op}");
+    }
+    assert!(!crate::personal(None));
+    let mut app = App::default();
+    assert!(app.lib.is_none());
+    let r = app.request(json!({"op":"preferences"})).unwrap();
+    assert!(r["prefs"].is_object(), "{r}");
+    let mut prefs = r["prefs"].clone();
+    prefs["notes"] = json!({"בדיקת תהליכון":{"text":"נשמר"}});
+    app.request(json!({"op":"save","prefs":prefs,"today":"2026-12-30"})).unwrap();
+    let again = App::default().request(json!({"op":"preferences"})).unwrap();
+    assert_eq!(again["prefs"]["notes"]["בדיקת תהליכון"]["text"], "נשמר");
+    assert!(app.request(json!({"op":"days"})).is_ok());
+}
 #[test]
 fn a_section_too_long_is_refused_and_not_cut() {
     let (mut app, path) = sample("long", "create table book(id integer primary key,title text);
