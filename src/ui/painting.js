@@ -412,7 +412,9 @@ acts.addEventListener("mousedown", (e) => e.preventDefault());
 document.addEventListener("pointerup", (e) => {
   if (e.button || acts.contains(e.target)) return;
   // The browser settles the selection only after this event.
-  setTimeout(() => {
+  clearTimeout(lateEnd);
+  lateEnd = setTimeout(() => {
+    lateEnd = 0;
     if (prefs.words) wholeWords();
     dragFrom = null;
     showActs();
@@ -461,7 +463,8 @@ function wordEdge(n, offset, end) {
   }
   return [n, offset];
 }
-let dragFrom = null;
+let dragFrom = null,
+  lateEnd = 0;
 function wholeWords() {
   const sel = window.getSelection();
   if (sel.isCollapsed || !sel.rangeCount) return;
@@ -492,6 +495,13 @@ function wholeWords() {
   sel.setBaseAndExtent(...a, ...b);
 }
 document.addEventListener("pointerdown", (e) => {
+  // On a busy computer the last choice may not be settled yet. It is settled
+  // now, so that its end does not fall in the middle of the next one.
+  if (lateEnd) {
+    clearTimeout(lateEnd);
+    lateEnd = 0;
+    if (prefs.words) wholeWords();
+  }
   dragFrom = null;
   if (
     e.button ||

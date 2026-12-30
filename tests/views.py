@@ -53,6 +53,19 @@ def right_menu(page):
     page.keyboard.press("Escape")
     assert not page.locator("#menu").is_visible(), "one Escape closes it"
     assert own and own != whole and chosen() == own, "the reader's own choice stays"
+    # The end of an earlier click may come late, on a busy computer. It must not
+    # stop the choice that has already begun, or a word is left cut.
+    page.evaluate("getSelection().removeAllRanges();window.soon=setTimeout;window.setTimeout=(f,ms,...a)=>soon(f,ms||150,...a)")
+    page.mouse.click(ends[0], ends[2])
+    page.mouse.down()
+    page.mouse.move((ends[0] + ends[1]) / 2, ends[2], steps=4)
+    page.wait_for_timeout(300)
+    assert not page.locator("#acts").is_visible(), "no bar of words in the middle of a choice"
+    page.mouse.move(ends[1], ends[2], steps=4)
+    page.mouse.up()
+    page.wait_for_selector("#acts:not([hidden])")
+    page.evaluate("window.setTimeout=soon")
+    assert chosen() == own, "whole words, also after a late end of a click"
     page.evaluate("getSelection().removeAllRanges()")
     right()
     page.locator("#menu button", has_text="הערה על המילים").click()
