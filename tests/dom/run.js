@@ -559,6 +559,47 @@ test("two columns: opening words stand out and are marked in the source", async 
   ok(!p.$("#glosses .opening") && !p.eval("columnLinks.length"), "the usual way again, nothing marked");
 }, { sql: commented });
 
+// The opening words have two switches of their own, in the usual view too.
+test("the opening words: emphasis and marking, each by its own switch", async (p) => {
+  await p.openRef("יוד קי ג-ה");
+  const set = async (key, on) => {
+    p.eval(`setOption(OPTIONS.find(o=>o.key==='${key}'),${on})`);
+    await p.settle();
+  };
+  p.eval("current().expanded||togglePane()");
+  await p.settle();
+  p.eval("current().which='all';drawGlosses(current())");
+  await p.settle();
+  const now = () => (p.$("#glosses .opening") ? "bold" : "") + "|" + (p.eval("columnLinks.length") ? "marked" : "");
+  eq(now(), "|", "the usual view as it was");
+  await set("openingBold", true);
+  eq(now(), "bold|", "only the emphasis");
+  await set("openingBold", false);
+  await set("openingMarks", true);
+  eq(now(), "|marked", "only the marking");
+  ok(!p.d.body.classList.contains("columns"), "without the two columns");
+  p.eval("closePane()");
+  await p.settle();
+  eq(now().split("|")[1], "", "nothing is marked when the commentaries are closed");
+  p.eval("togglePane()");
+  await p.settle();
+  p.eval("current().which='all';drawGlosses(current())");
+  await p.settle();
+  await set("openingMarks", false);
+  await set("columns", true);
+  eq(now(), "|", "the columns without either of them");
+  // Until they are set they go with the columns, and the settings show it.
+  p.eval("prefs.openingBold=prefs.openingMarks=null;repaint()");
+  await p.settle();
+  eq(now(), "bold|marked", "never set: with the columns");
+  p.eval("settings('marks')");
+  await p.settle();
+  ok(p.$('.opt[data-key="openingBold"] input').checked, "and the switch says so");
+  p.eval("dialog.close()");
+  await set("columns", false);
+  eq(now(), "|", "and without them");
+}, { sql: commented });
+
 // The clean reading of the commentaries is on by default, and its setting
 // takes it away. (Its look is checked in Chromium, in tests/quiet.py.)
 test("two columns: the heading names the commentators that are shown", async (p) => {

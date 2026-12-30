@@ -239,6 +239,8 @@ const OPTIONS = [
   ["oneScroll", "marks", "כל המפרשים בגלילה אחת", "המפרשים זה אחר זה ברצף אחד, בלי גלילה נפרדת לכל מפרש", null, { after: "repaint" }],
   ["followWords", "marks", "מילה ליד סמל הסנכרון", "״מסונכרן״, ״נעול״ או ״ידני״ ליד הסמל שבראש כל מפרש. בלעדיה רק הסמל"],
   ["quietGlosses", "marks", "תצוגה נקייה של המפרשים", "מראה המקום, המספר, ״שורה״ וכפתור ההעתקה מופיעים רק כשהעכבר על הפירוש", null, { after: "repaint" }],
+  ["openingBold", "marks", "הדגשת דיבור המתחיל", "המילים הראשונות של כל פירוש באותיות גדולות ומודגשות. כל עוד לא שינית, פועל יחד עם שני הטורים", null, { after: "repaint", now: () => boldOpenings() }],
+  ["openingMarks", "marks", "סימון דיבור המתחיל בתוך המקור", "המילים שהפירושים המוצגים עוסקים בהן מסומנות במקור, ולחיצה עליהן מביאה את הפירוש. כל עוד לא שינית, פועל יחד עם שני הטורים", null, { after: "repaint", now: () => markedOpenings() }],
   ["names", "marks", "שם המפרש ליד כל ציון", "למשל ש״ך א", null, { after: "repaint" }],
   ["cites", "marks", "מראי מקומות לחיצים", "לחיצה על מראה מקום בתוך הטקסט פותחת אותו", null, { after: "repaint" }],
   ["peek", "marks", "הצצה בריחוף", "ריחוף על ציון מציג את תחילת הפירוש"],
@@ -256,7 +258,7 @@ const OPTIONS = [
   ["trail", "screen", "נתיב מעל המקור", "המדף, הספר והסימן. לחיצה על כל שלב פותחת את השכנים שלו", null, { after: "trail" }],
   ["week", "screen", "התאריך ופרשת השבוע בדף הבית", "עם שניים מקרא ואחד תרגום לכל יום, וסימון מה נלמד", null, { after: "week" }],
   ["abroad", "screen", "סדר הפרשיות", "", pick_({ no: "ארץ ישראל", yes: "חוץ לארץ" }), { after: "week" }],
-  ["columns", "screen", "מקור ומפרשים בשני טורים", "המקור מימין וכל המפרשים משמאל, כל טור בגלילה משלו, דיבור המתחיל מודגש והמילים שלו מסומנות במקור", null, { after: "columns" }],
+  ["columns", "screen", "מקור ומפרשים בשני טורים", "המקור מימין וכל המפרשים משמאל, כל טור בגלילה משלו. ההדגשה של דיבור המתחיל והסימון שלו במקור הם מתגים נפרדים, בציונים וקישורים", null, { after: "columns" }],
   ["barNames", "tools", "שמות ליד הסמלים בסרגל העליון", "בממשק הקלאסי. כך קל יותר למצוא כל כפתור", null, { after: "bars" }],
   ["railNames", "screen", "סרגלי צד עם שמות", "שם קצר מתחת לכל סמל בסרגלי הצד", null, { after: "sides" }],
   ["smallRails", "screen", "סרגלי צד צרים יותר", "סמלים קטנים יותר, ועוד מקום לטקסט. עובד גם עם השמות", null, { after: "sides" }],
@@ -303,9 +305,13 @@ function optionRow(o, redraw) {
     box.type = "checkbox";
     box.className = "switch";
     box.setAttribute("role", "switch");
-    box.checked = !!prefs[o.key];
+    box.checked = o.now ? o.now() : !!prefs[o.key];
     box.onchange = () => {
       setOption(o, box.checked);
+      // A switch that was never set may follow this one.
+      for (const x of OPTIONS)
+        if (x.now)
+          for (const b of document.querySelectorAll('.opt[data-key="' + x.key + '"] input')) b.checked = x.now();
       save();
     };
     row.append(text, box);

@@ -106,6 +106,9 @@ let prefs = {
   pdfText: true,
   dailyBackups: true,
   columns: false,
+  // null: together with the two columns, until the reader sets it.
+  openingBold: null,
+  openingMarks: null,
   quietGlosses: true,
   followWords: false,
   railNames: false,
