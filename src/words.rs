@@ -643,7 +643,12 @@ impl Open {
         } else {
             let each = list
                 .iter()
-                .map(|p| Ok(Box::new(RegexQuery::from_pattern(p, self.text)?) as Box<dyn Query>))
+                .map(|p| {
+                    // A word too long for the index to take in is too broad.
+                    let q = RegexQuery::from_pattern(p, self.text)
+                        .map_err(|_| "החיפוש רחב מדי. אפשר לקצר את המילה או לכבות את הכתיב החסר והמלא")?;
+                    Ok(Box::new(q) as Box<dyn Query>)
+                })
                 .collect::<Result<Vec<_>>>()?;
             Box::new(BooleanQuery::intersection(each))
         };

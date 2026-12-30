@@ -209,6 +209,13 @@ impl Library {
             let Some(rest) = text.strip_prefix(prefix) else {
                 continue;
             };
+            // The next heading of this kind ends the section, also when its
+            // number is written in a way that is not read here.
+            if let Some(a) = start {
+                if i > a {
+                    return Ok(Some((a, i)));
+                }
+            }
             let Some(n) = rest
                 .split_whitespace()
                 .next()
@@ -216,11 +223,6 @@ impl Library {
             else {
                 continue;
             };
-            if let Some(a) = start {
-                if i > a {
-                    return Ok(Some((a, i)));
-                }
-            }
             let matches = if h.book.kind == 'B' {
                 let mut words = rest.split_whitespace();
                 let d = words.next().unwrap();
@@ -348,7 +350,13 @@ impl Library {
         let mut out = vec![];
         let mut decoder = zstd::bulk::Decompressor::with_dictionary(&self.dict)?;
         let mut total = 0;
+        let mut rows_read = 0;
         while let Some(r) = rows.next()? {
+            // Empty lines count too: what is shown is never a part that looks whole.
+            rows_read += 1;
+            if rows_read > 2000 {
+                return Err("קטע ארוך מדי. נא לציין מקור ממוקד יותר".into());
+            }
             let Some(raw) = r.get::<_, Option<Vec<u8>>>(0)? else {
                 continue;
             };

@@ -29,6 +29,49 @@ fn numbers() {
     for n in 1..=2000 {
         assert_eq!(num(&heb(n)), Some(n))
     }
+    // The customary order of numbers whose plain order spells a word of ill omen.
+    for (s, n) in [("ער", 270), ("ערב", 272), ("ערה", 275), ("רחצ", 298), ("דש", 304), ("שדמ", 344), ("תער", 670)] {
+        assert_eq!(num(s), Some(n), "{s}")
+    }
+    // Any other order is a word, not a number.
+    for s in ["אי", "אמ", "בר", "קר"] {
+        assert_eq!(num(s), None, "{s}")
+    }
+}
+#[test]
+fn a_section_too_long_is_refused_and_not_cut() {
+    let (mut app, path) = sample("long", "create table book(id integer primary key,title text);
+ insert into book values(1,'שולחן ערוך, אורח חיים');
+ create table line(id integer primary key,bookId,lineIndex,heRef,content);
+ with recursive n(i) as (select 1 union all select i+1 from n where i<2300)
+ insert into line select i,1,i,null,case when i%500=0 then '' else 'שורה' end from n;
+ create table tocEntry(bookId,lineId,textId);insert into tocEntry values(1,1,1);
+ create table tocText(id,text);insert into tocText values(1,'סימן א');");
+    let r = app.request(json!({"q":"אוח א"}));
+    assert!(r.is_err(), "a part of the siman was shown as if it were all of it: {} lines", r.unwrap()["lines"].as_array().map_or(0, |l| l.len()));
+    drop(app);
+    let _ = std::fs::remove_file(path);
+}
+#[test]
+fn customary_numbers_and_hyphened_names() {
+    let (mut app, path) = sample("customary", "create table book(id integer primary key,title text);
+ insert into book values(1,'שולחן ערוך, אורח חיים'),(2,'שולחן ערוך, אבן העזר');
+ create table line(id integer primary key,bookId,lineIndex,heRef,content);
+ insert into line values(1,1,1,null,'רסט'),(2,1,2,null,'ער'),(3,1,3,null,'רעא'),(4,2,1,null,'אבן העזר א'),
+ (5,1,4,null,'שלג'),(6,1,5,null,'בלי מספר'),(7,1,6,null,'שלה');
+ create table tocEntry(bookId,lineId,textId);insert into tocEntry values(1,1,1),(1,2,2),(1,3,3),(2,4,4),(1,5,5),(1,6,6),(1,7,7);
+ create table tocText(id,text);insert into tocText values(1,'סימן רסט'),(2,'סימן ער'),(3,'סימן רעא'),(4,'סימן א'),
+ (5,'סימן שלג'),(6,'סימן שלד*'),(7,'סימן שלה');");
+    let lines = |app: &mut App, q: &str| app.request(json!({"q":q})).map(|v| v["lines"].clone()).map_err(|e| e.to_string());
+    assert_eq!(lines(&mut app, "אוח ער"), Ok(json!(["ער"])), "the customary order is read");
+    assert_eq!(lines(&mut app, "אוח 270"), Ok(json!(["ער"])), "and found by its number");
+    assert_eq!(lines(&mut app, "אוח רסט"), Ok(json!(["רסט"])), "the siman before it ends where it begins");
+    assert_eq!(lines(&mut app, "אוח שלג"), Ok(json!(["שלג"])), "a heading that is not read still ends the siman before it");
+    for q in ["אבן־העזר א", "אבן-העזר א", "אבן העזר א"] {
+        assert_eq!(lines(&mut app, q), Ok(json!(["אבן העזר א"])), "{q}");
+    }
+    drop(app);
+    let _ = std::fs::remove_file(path);
 }
 #[test]
 fn variants() {

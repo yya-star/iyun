@@ -37,7 +37,19 @@ pub fn num(s: &str) -> Option<u32> {
             (i - 17) * 100
         };
     }
-    (n > 0 && n <= 2000 && (heb(n as u32) == s || matches!(s, "יה" | "יו"))).then_some(n as u32)
+    (n > 0 && n <= 2000 && (heb(n as u32) == s || matches!(s, "יה" | "יו") || customary(n as u32, s)))
+        .then_some(n as u32)
+}
+/// Some numbers are written by custom in another order, so that they do not
+/// spell a word of ill omen: ער and not רע, שדמ and not שמד. Only these
+/// numbers are taken in another order, so that a plain word is not a number.
+fn customary(n: u32, s: &str) -> bool {
+    let sorted = |s: &str| {
+        let mut v: Vec<char> = s.chars().collect();
+        v.sort_unstable();
+        v
+    };
+    matches!(n % 400, 270 | 272 | 275 | 298 | 304 | 344) && sorted(&heb(n)) == sorted(s)
 }
 #[derive(Clone, Debug)]
 pub struct Book {
@@ -322,10 +334,17 @@ pub fn suggestions(books: &[Book], q: &str) -> Vec<String> {
 // A range is always inside one numbered section. Validate both endpoints
 // before fetching any text so a partial answer cannot look complete.
 pub fn resolve(books: &[Book], q: &str) -> Result<Vec<Hit>, String> {
-    let raw = q.replace(['–', '־', '—'], "-");
+    let mut raw = q.replace(['–', '־', '—'], "-");
+    // A hyphen inside the name of a book, as in אבן־העזר, is not a range.
+    while let Some((l, _)) = raw.split_once('-') {
+        if !parse(books, l).is_empty() {
+            break;
+        }
+        raw = raw.replacen('-', " ", 1);
+    }
     let (start, end) = match raw.split_once('-') {
         Some((l, r)) => (l, Some(r)),
-        None => (q, None),
+        None => (raw.as_str(), None),
     };
     let mut hits = parse(books, start);
     if hits.is_empty() {
