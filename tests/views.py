@@ -175,6 +175,15 @@ def check(page):
         getSelection().selectAllChildren(p);const e=new ClipboardEvent('copy',{clipboardData:new DataTransfer(),bubbles:true,cancelable:true});
         p.dispatchEvent(e);getSelection().removeAllRanges();return e.clipboardData.getData('text/plain')}""")
     assert copied == "מאי ניהו יציאות, הויין", copied
+    # What is recognised while a place is typed stands over the text, and the
+    # text does not move with every letter.
+    page.evaluate("scrollTo(0,0)")
+    top = lambda: page.locator("section p").first.bounding_box()["y"]
+    before = top()
+    page.fill("#q", "יוד קי ד")
+    page.wait_for_selector("#info:not(:empty)")
+    assert top() == before, ("the text moved while a place was typed", before, top())
+    page.fill("#q", "")
     print("Views passed")
 
 

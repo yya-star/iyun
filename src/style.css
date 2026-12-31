@@ -1425,13 +1425,18 @@ body.reading #searchDock #options {
   min-width: 0;
   max-height: 40vh;
 }
+/* What is recognised while a place is typed stands over the text, under the
+   top bar, so that the text does not move with every letter. */
 body.reading #info:not(:empty) {
-  position: sticky;
+  position: fixed;
   top: var(--headH);
+  right: var(--right, 0);
+  left: var(--left, 0);
   z-index: 12;
   color: var(--ink);
   background: var(--soft);
   border-bottom: 1px solid var(--line);
+  box-shadow: 0 3px 7px #0000002e;
   padding: 4px 12px;
   min-height: 0;
 }
