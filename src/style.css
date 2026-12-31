@@ -3818,6 +3818,11 @@ dialog.writing #panel {
   margin: 0;
   padding: 4px 16px;
 }
+/* Many sources scroll in their place, and the buttons stay in the window. */
+#panel .noteForm.wide > .noteRefs {
+  max-height: 20vh;
+  overflow: auto;
+}
 #panel .noteForm.wide > .noteRefs:empty {
   padding: 0;
 }
@@ -3907,20 +3912,30 @@ div.noteField.empty::before {
   list-style-type: hebrew;
 }
 .richText :is(ol, ul) ol,
-.richText.richText.richText ol[data-t="1"] {
+.richText :is(ol, ul) :is(ol, ul) :is(ol, ul) ol,
+.richText.richText.richText.richText.richText ol[data-t="1"] {
   list-style-type: decimal;
 }
-.richText.richText.richText ol[data-t="a"] {
+.richText :is(ol, ul) :is(ol, ul) :is(ol, ul) :is(ol, ul) ol,
+.richText.richText.richText.richText.richText ol[data-t="a"] {
   list-style-type: hebrew;
 }
 .richText ul {
   list-style-type: disc;
 }
 :is(.richText, .paper, #sheet) mark,
-.inkSample,
-.richText span[style*="background"] {
+.inkSample {
   color: #1c1a17;
   background: #fff08a;
+}
+/* In the field the colour stands in the words themselves. Were it also here,
+   the browser would take it off words that are pasted, as said twice. */
+.richText span[style*="background"] {
+  color: #1c1a17;
+}
+#sheet mark {
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
 }
 .listLine .listMark {
   display: inline-block;

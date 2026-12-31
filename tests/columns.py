@@ -32,6 +32,11 @@ def search(page):
     assert size("hitHere") == 1 and "1 מתוך 60" in bar.inner_text(), bar.inner_text()
     here = "(()=>{const r=[...CSS.highlights.get('hitHere')][0];return {text:letters(r.toString()),y:r.getBoundingClientRect().top}})()"
     assert page.evaluate(here)["text"] == "ארוך"
+    # The first place is shown first, when it is not in view.
+    page.evaluate("document.querySelectorAll('#glosses, #glosses .readingText').forEach(e=>e.scrollTop=1e6)")
+    if not 0 < page.evaluate(here)["y"] < 790:
+        page.keyboard.press("Enter")
+        assert "1 מתוך 60" in bar.inner_text() and 0 < page.evaluate(here)["y"] < 790, bar.inner_text()
     # Enter goes on, Shift+Enter back, and from the first to the last.
     page.keyboard.press("Enter")
     assert "2 מתוך 60" in bar.inner_text()
@@ -43,6 +48,15 @@ def search(page):
     assert "1 מתוך 60" in bar.inner_text()
     page.wait_for_timeout(50)
     assert 0 < page.evaluate(here)["y"] < 790, "and so does the first"
+    assert page.evaluate("document.activeElement===document.querySelector('.hitBar button:last-child')"), "the arrow keeps the keyboard"
+    # One place alone can be reached too.
+    page.fill("#filterComments", "פתיחה")
+    until(page, lambda: "1 מתוך 1" in bar.inner_text(), "one place")
+    assert bar.locator("button").last.is_enabled()
+    # A long comment does not hold the window: a letter that is everywhere.
+    took = page.evaluate("""()=>{const p=document.querySelector('#glosses .gloss > p'),was=p.textContent;p.textContent='אבג דהו '.repeat(25000);
+        const t=performance.now();markHits('א');stepHit(1);stepHit(1);const d=performance.now()-t;p.textContent=was;return [d,hits.length]}""")
+    assert took[1] > 24000 and took[0] < 1500, took
     # Vowels in the text do not hide a place, and are marked with it.
     page.fill("#filterComments", "קטע בדיקה")
     until(page, lambda: "מתוך 2" in bar.inner_text(), "with vowels and without: " + bar.inner_text())

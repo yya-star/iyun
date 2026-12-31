@@ -301,6 +301,31 @@ test("a backup brings the look of its notes, and only what is known", async (p) 
   ok(!("rich" in n.y), "and what is not lines is left out");
 });
 
+test("restoring a backup keeps the look of joined notes, and brings back one that was lost", async (p) => {
+  await p.openRef("יוד קי ג-ה");
+  const base = { q: "יוד קי ג", label: "מקום" },
+    bold = (s) => [{ r: [[s, "b"]] }],
+    restore = async (n) => {
+      p.w.backup = { iyun: 1, notes: { k: { ...base, ...n } } };
+      await p.eval("mergeBackup(backup)");
+      await p.settle();
+    },
+    set = (n) => p.eval("prefs.notes={k:" + JSON.stringify({ ...base, ...n }) + "}"),
+    looks = () => JSON.parse(p.eval("JSON.stringify((richOf(prefs.notes.k)||[]).map(x=>x.r.map(r=>r[1]).join()))"));
+  // An empty line at the end, as after a list.
+  set({ text: "כאן", rich: [...bold("כאן"), { r: [] }] });
+  await restore({ text: "שם", rich: bold("שם") });
+  eq(JSON.stringify(looks()), JSON.stringify(["b", "", "b"]), "both keep their look");
+  // That note, already joined, comes to another one.
+  const joined = JSON.parse(p.eval("JSON.stringify(prefs.notes.k)"));
+  set({ text: "אחר" });
+  await restore(joined);
+  eq(JSON.stringify(looks()), JSON.stringify(["", "", "b", "", "b"]), "each part comes with its own");
+  set({ text: "כאן" });
+  await restore({ text: "כאן", rich: bold("כאן") });
+  eq(JSON.stringify(looks()), JSON.stringify(["b"]), "the same words get back their look");
+});
+
 test("a note brings only the opening words, and finds the sources named in it", async (p) => {
   await p.openRef("יוד קי ג-ה");
   p.eval(`write({ key: "test", base: { label: "בדיקה", q: current().q, words: "אחת שתיים שלוש ארבע חמש שש שבע" }, text: "" })`);

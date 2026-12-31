@@ -85,32 +85,46 @@ fn look(letters: &str) -> String {
 /// The lists of the document, each with the kind of each of its levels:
 /// a (letters), 1 (digits) or b (dots).
 #[derive(Default)]
-struct Lists(Vec<(i64, [char; 9])>);
+struct Lists {
+    all: Vec<[char; 9]>,
+    /// The list of the note that is being written, and which list of the
+    /// document each of its levels is now in.
+    id: Option<i64>,
+    open: [Option<usize>; 9],
+}
 impl Lists {
     /// The number of the list in the document and the level, for one line.
     fn place(&mut self, list: &Value) -> (usize, usize) {
-        let id = list["id"].as_i64().unwrap_or(0);
+        let id = list["id"].as_i64();
         let depth = list["depth"].as_u64().unwrap_or(0).min(8) as usize;
         let kind = list["kind"]
             .as_str()
             .and_then(|s| s.chars().next())
             .unwrap_or('b');
-        // A line of another kind at the same level begins a list of its own.
-        let at = self
-            .0
-            .iter()
-            .rposition(|x| x.0 == id && (x.1[depth] == ' ' || x.1[depth] == kind))
-            .unwrap_or_else(|| {
-                self.0.push((id, [' '; 9]));
-                self.0.len() - 1
-            });
-        self.0[at].1[depth] = kind;
+        if self.id != id || id.is_none() {
+            self.id = id;
+            self.open = [None; 9];
+        }
+        self.open[depth + 1..].fill(None);
+        let fits = |all: &[[char; 9]], at: usize| [' ', kind].contains(&all[at][depth]);
+        // The list that this level is in, or the one it stands in. A line of
+        // another kind begins a list of its own.
+        let near = match self.open[depth] {
+            Some(at) => Some(at).filter(|at| self.all[*at][depth] == kind),
+            None => self.open[..depth].iter().rev().flatten().next().copied(),
+        };
+        let at = near.filter(|at| fits(&self.all, *at)).unwrap_or_else(|| {
+            self.all.push([' '; 9]);
+            self.all.len() - 1
+        });
+        self.all[at][depth] = kind;
+        self.open[depth] = Some(at);
         (at + 1, depth)
     }
     fn part(&self, top: &str, main: &str) -> String {
         let mut kinds = String::new();
         let mut uses = String::new();
-        for (i, (_, levels)) in self.0.iter().enumerate() {
+        for (i, levels) in self.all.iter().enumerate() {
             let n = i + 1;
             kinds += &format!("<w:abstractNum w:abstractNumId=\"{n}\"><w:multiLevelType w:val=\"hybridMultilevel\"/>");
             for (d, kind) in levels.iter().enumerate() {
@@ -192,7 +206,7 @@ pub fn build(items: &[Value], font: &str, size: u32, justify: bool) -> Vec<u8> {
         style("Small", "Small", "<w:spacing w:before=\"60\"/>", half - 6, "")
     );
     let document = format!("{top}<w:document {main}><w:body>{body}<w:sectPr><w:pgSz w:w=\"11906\" w:h=\"16838\"/><w:pgMar w:top=\"1134\" w:right=\"1134\" w:bottom=\"1134\" w:left=\"1134\" w:header=\"567\" w:footer=\"567\" w:gutter=\"0\"/><w:bidi/></w:sectPr></w:body></w:document>");
-    let types = format!("{top}<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\"><Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/><Default Extension=\"xml\" ContentType=\"application/xml\"/><Override PartName=\"/word/document.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml\"/><Override PartName=\"/word/styles.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml\"/>{}</Types>", if lists.0.is_empty() { "" } else { "<Override PartName=\"/word/numbering.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.numbering+xml\"/>" });
+    let types = format!("{top}<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\"><Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/><Default Extension=\"xml\" ContentType=\"application/xml\"/><Override PartName=\"/word/document.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml\"/><Override PartName=\"/word/styles.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml\"/>{}</Types>", if lists.all.is_empty() { "" } else { "<Override PartName=\"/word/numbering.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.numbering+xml\"/>" });
     let rel = |to: &[(&str, &str)]| {
         let all = to
             .iter()
@@ -202,7 +216,7 @@ pub fn build(items: &[Value], font: &str, size: u32, justify: bool) -> Vec<u8> {
         format!("{top}<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">{all}</Relationships>")
     };
     let mut near = vec![("styles", "styles.xml")];
-    if !lists.0.is_empty() {
+    if !lists.all.is_empty() {
         near.push(("numbering", "numbering.xml"));
     }
     let mut files = vec![
@@ -215,7 +229,7 @@ pub fn build(items: &[Value], font: &str, size: u32, justify: bool) -> Vec<u8> {
         ("word/_rels/document.xml.rels", rel(&near).into_bytes()),
         ("word/styles.xml", styles.into_bytes()),
     ];
-    if !lists.0.is_empty() {
+    if !lists.all.is_empty() {
         files.push(("word/numbering.xml", lists.part(top, main).into_bytes()));
     }
     zip(&files)
@@ -252,6 +266,18 @@ mod tests {
             std::fs::write(path, &b).unwrap();
         }
         let text = String::from_utf8_lossy(&b);
+        // Lists of two kinds inside one list, one after the other and in turn.
+        let numbers = |kinds: &[(&str, i64)]| {
+            let mut lists = Lists::default();
+            kinds
+                .iter()
+                .map(|(kind, depth)| lists.place(&line(1, kind, *depth, "")["list"]).0)
+                .collect::<Vec<_>>()
+        };
+        let two = [("a", 0), ("1", 1), ("a", 0), ("b", 1), ("a", 0), ("1", 1)];
+        assert_eq!(numbers(&two), [1, 1, 1, 2, 1, 1]);
+        let turn = [("a", 0), ("1", 0), ("a", 0)];
+        assert_eq!(numbers(&turn), [1, 2, 3]);
         assert_eq!(text.matches("word/numbering.xml").count(), 3);
         assert_eq!(text.matches("<w:abstractNum ").count(), 2);
         assert_eq!(text.matches("<w:numId w:val=\"1\"/>").count(), 3);

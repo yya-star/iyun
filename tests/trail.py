@@ -73,6 +73,32 @@ def check(page):
     assert lists.count() == 1, "a list that was pressed stays"
     step("סדר נזיקין").click()
     assert page.locator("#steps").is_hidden()
+    # Closed on purpose, it does not open again while the mouse is on it.
+    b = box(step("סדר נזיקין"))
+    page.mouse.move(b["x"] + 6, b["y"] + 6, steps=3)
+    page.wait_for_timeout(450)
+    assert page.locator("#steps").is_hidden()
+    # Who stands in the filter keeps the list, before anything is typed.
+    away()
+    over(step("תלמוד"))
+    row(0, "הלכה").wait_for()
+    lists.first.locator("input").click()
+    away()
+    page.wait_for_timeout(700)
+    assert lists.count() == 1
+    page.keyboard.press("Escape")
+    assert page.locator("#steps").is_hidden()
+    # A shelf that is slow to read does not open after the mouse has left it.
+    page.evaluate("window.fast=call;call=async(op,x)=>{const r=await fast(op,x);if(op==='browse'&&x.cat===2)await new Promise(f=>setTimeout(f,500));return r}")
+    over(step("תלמוד"))
+    row(0, "הלכה").wait_for()
+    over(row(0, "הלכה"))
+    page.wait_for_timeout(300)
+    over(row(0, "מדף 0"))
+    page.wait_for_timeout(700)
+    assert not row(1, "שולחן ערוך").count(), "the late list stays closed"
+    page.evaluate("call=fast")
+    page.mouse.click(640, 700)
     # The keyboard: into the shelf with the left arrow, back with the right.
     away()
     step("תלמוד").focus()

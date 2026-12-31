@@ -118,15 +118,23 @@ async function mergeBackup(data, error) {
     // are not here yet are added, so that a second restore adds nothing.
     const parts = (t) => String(t || "").split("\n———\n"),
       here = old ? parts(old.text) : [],
-      fresh = parts(n.text).filter((t) => !here.includes(t));
-    if (old && !fresh.length) continue;
+      all = parts(n.text),
+      looks = richParts(n, all.length),
+      fresh = all.map((text, i) => ({ text, rich: looks?.[i] })).filter((x) => !here.includes(x.text));
+    if (old && !fresh.length) {
+      // The same words, with a look that was lost here.
+      if (old.text.trim() === n.text.trim() && !richOf(old) && richOf(n)) {
+        notes[key] = { ...old, rich: richOf(n) };
+        count++;
+      }
+      continue;
+    }
     if (old) {
       // What the note here knows of its place stays as it is.
-      const added = fresh.map((text) => ({ text, rich: n.rich }));
       notes[key] = {
         ...old,
-        text: [old.text, ...fresh].join("\n———\n"),
-        rich: joinRich([old, ...added], "———"),
+        text: [old.text, ...fresh.map((x) => x.text)].join("\n———\n"),
+        rich: joinRich([old, ...fresh]),
       };
       count++;
       continue;

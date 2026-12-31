@@ -223,6 +223,16 @@ function dirty() {
   const saved = prefs.notes[draft.key];
   return draft.text.trim() !== (saved?.text || "") || !sameRich(richOf(draft), richOf(saved));
 }
+// The event of a dialog that closes comes late, and another note may be open in
+// it by then. It is then not for that note, which goes on waiting for its own.
+function whenClosed(run) {
+  const heard = () => {
+    if (dialog.open) return;
+    dialog.removeEventListener("close", heard);
+    run();
+  };
+  dialog.addEventListener("close", heard);
+}
 async function write(next) {
   // Another note that was begun is not lost.
   if (draft && draft.key !== next.key && dirty() && draft.text.trim()) {
@@ -264,18 +274,14 @@ async function write(next) {
     mine.aside = false;
     // Closed with Escape or the X: what was written is neither saved over the
     // note nor thrown away.
-    dialog.addEventListener(
-      "close",
-      () => {
-        if (draft !== mine || mine.moving || !dirty()) return;
-        mine.aside = true;
-        if (mine.text.trim()) {
-          keepDraft(mine);
-          notice("ההערה לא נשמרה. מה שנכתב מחכה כטיוטה");
-        }
-      },
-      { once: true },
-    );
+    whenClosed(() => {
+      if (draft !== mine || mine.moving || !dirty()) return;
+      mine.aside = true;
+      if (mine.text.trim()) {
+        keepDraft(mine);
+        notice("ההערה לא נשמרה. מה שנכתב מחכה כטיוטה");
+      }
+    });
   }
   focusNote(railsOn() && !page ? sides[sideOf("notes")].body : panel);
 }
@@ -489,16 +495,10 @@ function writingPage() {
   modal("הערה · " + draft.base.label, true);
   dialog.classList.add("writing");
   panel.append(noteForm(true));
-  dialog.addEventListener(
-    "close",
-    () => {
-      // The event comes late, and another note may be open by then.
-      if (dialog.open) return;
-      dialog.classList.remove("writing");
-      if (viewing("notes")) allNotes();
-    },
-    { once: true },
-  );
+  whenClosed(() => {
+    dialog.classList.remove("writing");
+    if (viewing("notes")) allNotes();
+  });
 }
 function noteRoom() {
   if (!draft) return;
@@ -510,15 +510,11 @@ function besideText() {
   const mine = draft;
   mine.moving = true;
   // The window is closed only then, and what it does as it closes comes first.
-  dialog.addEventListener(
-    "close",
-    () => {
-      delete mine.moving;
-      allNotes();
-      focusNote(sides[sideOf("notes")].body);
-    },
-    { once: true },
-  );
+  whenClosed(() => {
+    delete mine.moving;
+    allNotes();
+    focusNote(sides[sideOf("notes")].body);
+  });
   dialog.close();
 }
 async function noteToWord(status) {

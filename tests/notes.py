@@ -17,6 +17,118 @@ def seed(db):
     pass  # The sample library is enough.
 
 
+def edges(page, fresh, field, tool, draft):
+    """What a review found before 2.4."""
+    look = lambda: [[r[1] for r in x["r"]] for x in draft()["rich"] or []]
+    html = lambda h, t: page.evaluate("""([h,t])=>{const d=new DataTransfer();if(h)d.setData('text/html',h);if(t)d.setData('text/plain',t);
+        document.querySelector('.noteField').dispatchEvent(new ClipboardEvent('paste',{clipboardData:d,bubbles:true,cancelable:true}))}""", [h, t])
+    # A cut and a paste with the real keys keep the spaces, the tab and the look.
+    page.context.grant_permissions(["clipboard-read", "clipboard-write"])
+    fresh()
+    page.keyboard.type("אחד שתים שלוש")
+    page.keyboard.press("Home")
+    for _ in range(4):
+        page.keyboard.press("Shift+ArrowLeft")
+    page.keyboard.press("Control+x")
+    assert draft()["text"] == "שתים שלוש", draft()
+    page.keyboard.press("Home")
+    page.keyboard.press("Control+v")
+    assert draft()["text"] == "אחד שתים שלוש", draft()
+    fresh()
+    tool("mark").click()
+    page.keyboard.type("מסומן")
+    tool("mark").click()
+    page.keyboard.type("  כפול")
+    before = draft()
+    page.keyboard.press("Control+a")
+    page.keyboard.press("Control+x")
+    assert draft()["text"] == ""
+    page.keyboard.press("Control+v")
+    assert draft() == before, (draft(), before)
+    # The marker comes off also after the note was saved and opened again.
+    for button in (lambda: tool("mark").click(), lambda: page.locator(".richTools button", has_text="ניקוי עיצוב").click()):
+        fresh()
+        page.keyboard.type("אחד")
+        page.keyboard.press("Control+a")
+        tool("mark").click()
+        page.keyboard.press("Control+Enter")
+        page.wait_for_selector("dialog.writing", state="detached")
+        page.keyboard.press("Control+m")
+        field.wait_for()
+        assert look() == [["h"]], draft()
+        page.keyboard.press("Control+a")
+        button()
+        assert not draft()["rich"], draft()
+    # In the middle of marked words, only from there on.
+    fresh()
+    tool("mark").click()
+    page.keyboard.type("אבגד")
+    page.keyboard.press("ArrowRight")
+    page.keyboard.press("ArrowRight")
+    tool("mark").click()
+    page.keyboard.type("ZZ")
+    assert draft()["rich"][0]["r"] == [["אב", "h"], ["ZZ", ""], ["גד", "h"]], draft()
+    # A list button leaves the keyboard where it was, on every line.
+    fresh()
+    page.keyboard.type("אחד")
+    tool("a").click()
+    page.keyboard.type("המשך")
+    page.keyboard.press("Enter")
+    page.keyboard.type("שני")
+    assert draft()["text"] == "א. אחדהמשך\nב. שני", draft()
+    fresh()
+    tool("1").click()
+    page.keyboard.type("אחד")
+    page.keyboard.press("Enter")
+    page.keyboard.type("שני")
+    assert draft()["text"] == "1. אחד\n2. שני", draft()
+    # Four levels are shown as they are saved.
+    fresh()
+    tool("a").click()
+    for i in range(4):
+        page.keyboard.type("רמה")
+        page.keyboard.press("Enter")
+        page.keyboard.press("Tab")
+    shown = page.evaluate("[...document.querySelectorAll('.noteField ol')].map(o=>getComputedStyle(o).listStyleType)")
+    assert shown[:4] == ["hebrew", "decimal", "hebrew", "decimal"], shown
+    assert [x["t"] for x in draft()["rich"]][:4] == ["a", "1", "a", "1"], draft()
+    # A list with no words is an empty note.
+    fresh()
+    tool("a").click()
+    assert draft()["text"] == "" and not page.evaluate("dirty()"), draft()
+    # Lines of plain text stay lines, and each gets its letter.
+    fresh()
+    html(None, "פ1\r\nפ2\r\nפ3")
+    assert draft()["text"] == "פ1\nפ2\nפ3", draft()
+    page.keyboard.press("Control+a")
+    tool("a").click()
+    assert draft()["text"] == "א. פ1\nב. פ2\nג. פ3", draft()
+    # Into a line of a list they stay in it, on the screen and in the note.
+    fresh()
+    tool("a").click()
+    page.keyboard.type("שורה ")
+    html("<p>פ1</p><p>פ2</p>", "פ1\n\nפ2")
+    assert field.locator("li").count() == 1 and draft()["rich"][0]["t"] == "a" and len(draft()["rich"]) == 1, draft()
+    # A table, and words whose lines are letters in them.
+    fresh()
+    html("<table>\n<tr>\n<td><b>א</b></td>\n<td><p>ב</p></td></tr>\n<tr><td>ג</td><td>ד</td></tr></table>", "א\tב\nג\tד")
+    assert draft()["text"] == "א\tב\nג\tד", draft()
+    fresh()
+    html("<div style='white-space:pre-wrap'><b>א</b>  ב\nג</div>", "א  ב\nג")
+    assert draft()["text"] == "א  ב\nג", draft()
+    fresh()
+    page.keyboard.type("מלה")
+    html("<!--StartFragment--><b> ועוד </b><!--EndFragment-->", " ועוד ")
+    page.keyboard.type("סוף")
+    assert draft()["text"] == "מלה ועוד סוף", draft()
+    # Many sources do not push the buttons out of a small window.
+    page.set_viewport_size({"width": 550, "height": 475})
+    page.evaluate("document.querySelector('.noteRefs').append(...Array.from({length:14},(_,i)=>refChip({q:'x',label:'מקור ארוך מספר '+i},()=>{})))")
+    save = page.locator(".noteForm .primary").bounding_box()
+    assert save["y"] + save["height"] <= 475, save
+    page.set_viewport_size({"width": 1280, "height": 800})
+
+
 def check(page):
     page.set_viewport_size({"width": 1280, "height": 800})
     page.evaluate("openRef('יוד קי ג-ה')")
@@ -122,6 +234,11 @@ def check(page):
         page.keyboard.type(words)
         tool("mark").click()
     assert draft()["rich"][0]["r"][:3] == [["לפני ", ""], ["סימון", "h"], [" אחרי", ""]], draft()
+    fresh()
+    page.keyboard.type("אחד")
+    page.keyboard.press("Control+a")
+    tool("mark").click()
+    edges(page, fresh, field, tool, draft)
     fresh()
     page.keyboard.type("אחד")
     page.keyboard.press("Control+a")

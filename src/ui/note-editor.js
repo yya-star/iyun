@@ -58,32 +58,63 @@ function richOf(n) {
   return rich && hasLook(rich) && plainOf(rich).trim() === String(n.text || "").trim() ? rich : null;
 }
 const sameRich = (a, b) => JSON.stringify(a || null) === JSON.stringify(b || null);
-/** Several notes joined to one text, each with its own look. */
-function joinRich(list, between) {
+const JOINT = "———";
+/** Several notes joined to one text, with JOINT between them, each with its own
+ *  look. The text of a note is kept without empty ends, and so are its lines. */
+function joinRich(list) {
   if (!list.some((n) => richOf(n))) return undefined;
-  return list.flatMap((n, i) => [...(i ? plainBlocks(between) : []), ...(richOf(n) || plainBlocks(n.text))]);
+  return list.flatMap((n, i) => [...(i ? plainBlocks(JOINT) : []), ...trimLines(richOf(n) || plainBlocks(n.text))]);
+}
+function trimLines(blocks) {
+  const blank = (x) => !x.t && !lineText(x).trim(),
+    out = blocks.map((x) => ({ ...x, r: x.r.map((r) => [...r]) }));
+  while (out.length && blank(out[0])) out.shift();
+  while (out.length && blank(out.at(-1))) out.pop();
+  const trim = (x, side) => {
+    while (x?.r.length) {
+      const run = x.r.at(side === "trimStart" ? 0 : -1);
+      run[0] = run[0][side]();
+      if (run[0]) break;
+      side === "trimStart" ? x.r.shift() : x.r.pop();
+    }
+  };
+  if (out.length && !out[0].t) trim(out[0], "trimStart");
+  trim(out.at(-1), "trimEnd");
+  return out;
+}
+/** The look of each part of a note that was joined, or null. */
+function richParts(n, count) {
+  const rich = richOf(n);
+  if (!rich) return null;
+  const parts = [[]];
+  for (const x of rich) !x.t && lineText(x) === JOINT ? parts.push([]) : parts.at(-1).push(x);
+  return parts.length === count ? parts : null;
 }
 
 // From the lines to elements.
-function runNodes(r) {
+// In the field the marker is a colour of the words, as the browser itself
+// writes it: only so can its own commands take the marker away again.
+const MARKER = "#fff08a";
+function runNodes(r, writing = false) {
   return r.map(([text, look]) => {
     let out = document.createTextNode(text);
     for (const k of look) {
-      const box = node(LOOKS[k]);
+      const box = node(k === "h" && writing ? "span" : LOOKS[k]);
+      if (k === "h" && writing) box.style.backgroundColor = MARKER;
       box.append(out);
       out = box;
     }
     return out;
   });
 }
-function richNodes(blocks) {
+function richNodes(blocks, writing = false) {
   const out = document.createDocumentFragment();
   let open = [];
   for (const x of blocks) {
     if (!x.t) {
       open = [];
       const line = node("div");
-      line.append(...(x.r.length ? runNodes(x.r) : [node("br")]));
+      line.append(...(x.r.length ? runNodes(x.r, writing) : [node("br")]));
       out.append(line);
       continue;
     }
@@ -97,7 +128,7 @@ function richNodes(blocks) {
       open.push(list);
     }
     const line = node("li");
-    line.append(...(x.r.length ? runNodes(x.r) : [node("br")]));
+    line.append(...(x.r.length ? runNodes(x.r, writing) : [node("br")]));
     open[d].append(line);
   }
   return out;
@@ -106,7 +137,9 @@ function richNodes(blocks) {
 // From elements to the lines. `pasted`: from another program, whose spaces and
 // ends of lines are not its text, and whose lists may be written as in Word.
 function readRich(root, pasted = false) {
-  const out = [];
+  const out = [],
+    // Lines whose spaces are their text, as in <pre>.
+    exact = new Set();
   let line = null;
   const start = (list) => out.push((line = { r: [], ...(list ? { t: list.t, d: Math.min(8, list.d) } : {}) })),
     put = (text, look, list) => {
@@ -119,11 +152,13 @@ function readRich(root, pasted = false) {
       el.tagName === "UL"
         ? "b"
         : el.dataset.t || (/hebrew/.test(el.getAttribute("style") || "") ? "a" : pasted ? "1" : d % 2 ? "1" : "a");
-  const walk = (el, look, list) => {
+  const walk = (el, look, list, keep) => {
     for (const n of el.childNodes) {
       if (n.nodeType === 3) {
         let text = n.data.replace(/\u200b/g, "").replace(/\u00a0/g, " ");
-        if (pasted) {
+        // Between the parts of a table or of a list there are no words.
+        if (pasted && /^(TABLE|TBODY|THEAD|TFOOT|TR|OL|UL)$/.test(el.tagName) && !text.trim()) continue;
+        if (!keep) {
           text = text.replace(/\s+/g, " ");
           if (!line || !lineText(line)) text = text.trimStart();
         }
@@ -132,6 +167,7 @@ function readRich(root, pasted = false) {
         parts.forEach((s, i) => {
           if (i) list ? put("\n", look, list) : (line || start(list), (line = null));
           if (s) put(s, look, list);
+          if (keep && line) exact.add(line);
         });
         continue;
       }
@@ -156,22 +192,37 @@ function readRich(root, pasted = false) {
       if (weight === "normal" || weight === "400") has.delete("b");
       if (tag === "U" || /underline/.test(under)) has.add("u");
       if (/^(I|EM)$/.test(tag) || s?.fontStyle === "italic") has.add("i");
-      if (tag === "MARK") has.add("h");
+      if (tag === "MARK" || /mso-highlight:\s*(?!none)\w/i.test(css)) has.add("h");
       else if (back)
         /transparent|initial|rgba\(.*, 0\)/.test(back) || /^(white|#fff(fff)?|rgb\(255, 255, 255\))$/i.test(back) ? has.delete("h") : !pasted && has.add("h");
       const next = Object.keys(LOOKS).filter((k) => has.has(k)).join("");
+      const exactly = keep || tag === "PRE" || /^(pre|pre-wrap|pre-line|break-spaces)$/.test(s?.whiteSpace || "");
+      // A row of a table is one line, with a tab between its cells. A table that
+      // only sets out a page, with several lines in a cell, is read by lines.
+      if (pasted && tag === "TR" && n.children.length > 1) {
+        const cells = [...n.children].map((c) => readRich(c, true).filter((x) => lineText(x)));
+        if (cells.every((c) => c.length < 2)) {
+          line = null;
+          start(list);
+          cells.forEach((c, i) => {
+            if (i) put("\t", "", list);
+            for (const [text, mine] of c[0]?.r || []) put(text, mine, list);
+          });
+          line = null;
+          continue;
+        }
+      }
       if (/^(OL|UL)$/.test(tag)) {
         const d = list ? list.d + 1 : 0;
         line = null;
-        walk(n, look, { t: kindOf(n, d), d });
+        walk(n, look, { t: kindOf(n, d), d }, exactly);
         line = null;
         continue;
       }
-      if (!/^(P|DIV|LI|H[1-6]|TR|BLOCKQUOTE|SECTION|ARTICLE|PRE|TABLE|DT|DD)$/.test(tag)) {
-        walk(n, next, list);
+      if (!/^(P|DIV|LI|H[1-6]|TR|TD|TH|BLOCKQUOTE|SECTION|ARTICLE|PRE|TABLE|DT|DD)$/.test(tag)) {
+        walk(n, next, list, exactly);
         continue;
       }
-      if (tag === "TR" && line === null) start(list);
       // A paragraph of a list, as Word writes it: the level is in its style, and
       // the letter itself in a span that is passed over.
       const word = pasted && css.match(/mso-list:\s*l\d+\s+level(\d+)/i);
@@ -185,17 +236,17 @@ function readRich(root, pasted = false) {
       if (!inLine) line = null;
       if (tag === "LI" || word) start(own);
       const at = out.length;
-      walk(n, next, own);
+      walk(n, next, own, exactly);
       if (pasted && tag === "P" && out.length === at && !line) start(own);
       line = null;
     }
   };
-  walk(root, "", null);
+  walk(root, "", null, !pasted);
   for (const x of out) {
     // The break that holds an empty line open is not a part of it.
     const last = x.r.at(-1);
     if (last && x.t) last[0] = last[0].replace(/\n$/, "");
-    if (last && pasted) last[0] = last[0].trimEnd();
+    if (last && pasted && !exact.has(x)) last[0] = last[0].trimEnd();
     x.r = x.r.filter((r) => r[0]);
   }
   return out;
@@ -271,7 +322,8 @@ function noteLines(n) {
         ...(x.t ? { list: { id: listSeq, kind: x.t, depth: x.d || 0, mark: marks[i] } } : {}),
       };
     })
-    .filter((x) => x.runs.some((r) => r[0].trim()));
+    // A line of a list that is empty still has its letter.
+    .filter((x) => x.list || x.runs.some((r) => r[0].trim()));
 }
 /** A note in the lists of notes. */
 function noteBody(n) {
@@ -282,6 +334,8 @@ function noteBody(n) {
   return box;
 }
 
+// The type of the clipboard for words that go from a note to a note.
+const OWN = "application/x-iyun-note";
 /** The field for writing. It has `value`, as a text field has, and `rich`. */
 function richField() {
   const area = node("div", "", "noteField richText");
@@ -302,7 +356,7 @@ function richField() {
     },
     changed = () => area.dispatchEvent(new Event("input", { bubbles: true })),
     fill = (blocks) => {
-      area.replaceChildren(richNodes(blocks));
+      area.replaceChildren(richNodes(blocks, true));
       last = null;
     },
     act = (name, value = null) => {
@@ -313,7 +367,11 @@ function richField() {
     };
   const empty = () => area.classList.toggle("empty", !area.textContent && !area.querySelector("li"));
   Object.defineProperty(area, "value", {
-    get: () => plainOf(readRich(area)),
+    // A list with no words in it is nothing written.
+    get: () => {
+      const blocks = readRich(area);
+      return blocks.some((x) => lineText(x).trim()) ? plainOf(blocks) : "";
+    },
     set: (text) => {
       fill(text ? plainBlocks(text) : []);
       empty();
@@ -322,7 +380,7 @@ function richField() {
   Object.defineProperty(area, "rich", {
     get: () => {
       const blocks = readRich(area);
-      return hasLook(blocks) ? blocks : undefined;
+      return hasLook(blocks) && blocks.some((x) => lineText(x).trim()) ? blocks : undefined;
     },
     set: (blocks) => {
       fill(blocks);
@@ -399,7 +457,36 @@ function richField() {
     // From letters to digits only the look of the list changes.
     if (now && now !== kind && now !== "b" && kind !== "b") here().dataset.t = kind;
     else {
+      // The browser moves the keyboard to the start of the line. It goes back
+      // to its place among the letters.
+      const r = inside(),
+        line = (r.startContainer.nodeType === 1 ? r.startContainer : r.startContainer.parentElement).closest("li, div"),
+        words = r.collapsed && line.textContent;
+      let at = -1;
+      if (words) {
+        const before = document.createRange();
+        before.selectNodeContents(area);
+        before.setEnd(r.startContainer, r.startOffset);
+        at = before.toString().length;
+      }
+      const first = !r.startOffset;
       act(KINDS[kind]);
+      if (at >= 0) {
+        const to = textNodes(area).find((x) => (first ? x.start + x.n.length > at : x.start + x.n.length >= at));
+        if (to) {
+          const again = document.createRange();
+          again.setStart(to.n, at - to.start);
+          choose(again);
+        }
+      } else if (!here() && inside()?.startContainer === area) {
+        // In an empty field it stays before the new list.
+        const li = area.querySelector("li"),
+          again = document.createRange();
+        if (li) {
+          again.setStart(li, 0);
+          choose(again);
+        }
+      }
       const l = here();
       if (l && now !== kind) l.dataset.t = kind;
     }
@@ -411,12 +498,19 @@ function richField() {
     if (name === "mark" && on && r.collapsed) {
       // While writing: what comes next is after the marked words. The letter
       // without a width holds the place, and is no part of the note.
-      const next = document.createTextNode("\u200b");
-      markHere().after(next);
+      const next = document.createTextNode("\u200b"),
+        at = markHere(),
+        tail = document.createRange();
+      // In the middle of marked words, those that follow stay marked.
+      tail.setStart(r.startContainer, r.startOffset);
+      tail.setEndAfter(at);
+      const rest = tail.extractContents();
+      if (rest.textContent) at.after(rest);
+      at.after(next);
       r.setStart(next, 1);
       r.collapse(true);
       choose(r);
-    } else if (name === "mark") act("hiliteColor", on ? "transparent" : "#fff08a");
+    } else if (name === "mark") act("hiliteColor", on ? "transparent" : MARKER);
     else act(name);
     changed();
   };
@@ -436,6 +530,8 @@ function richField() {
     if (e.key === "Tab" && here() && !e.ctrlKey && !e.altKey) {
       e.preventDefault();
       act(e.shiftKey ? "outdent" : "indent");
+      const l = here();
+      if (l?.tagName === "OL") l.dataset.t ||= kindHere();
       return changed();
     }
     if (!e.ctrlKey || e.altKey) return;
@@ -447,17 +543,33 @@ function richField() {
     } else if (/^Key[ZYAXCV]$/.test(e.code)) e.stopPropagation();
   });
   area.addEventListener("paste", (e) => {
-    const html = e.clipboardData?.getData("text/html"),
-      text = e.clipboardData?.getData("text/plain");
-    if (!html && !text) return e.preventDefault();
-    if (!html) return;
     e.preventDefault();
-    const page = new DOMParser().parseFromString(html, "text/html"),
-      blocks = readRich(page.body, true);
-    if (!blocks.length) return;
+    const get = (type) => e.clipboardData?.getData(type) || "",
+      html = get("text/html"),
+      text = get("text/plain").replace(/\r\n?/g, "\n");
+    let blocks = null;
+    // From a note, exactly as it was there.
+    try {
+      blocks = cleanRich(JSON.parse(get(OWN) || "null"));
+    } catch {}
+    if (!blocks && html) {
+      blocks = readRich(new DOMParser().parseFromString(html, "text/html").body, true);
+      // Without a look the plain text is better: its lines and its spaces are
+      // those that were copied.
+      if (text && !hasLook(blocks)) blocks = null;
+      else if (blocks.length === 1 && !blocks[0].t && blocks[0].r.length) {
+        const r = blocks[0].r;
+        if (/^\s/.test(text)) r[0][0] = " " + r[0][0].trimStart();
+        if (/\s$/.test(text)) r.at(-1)[0] = r.at(-1)[0].trimEnd() + " ";
+      }
+    }
+    if (!blocks && text) blocks = plainBlocks(text);
+    if (!blocks?.length) return;
+    // Into a line of a list: the lines stay together in it.
+    if (here() && !blocks.some((x) => x.t)) blocks = [{ r: blocks.flatMap((x, i) => (i ? [["\n", ""], ...x.r] : x.r)) }];
     const box = node("div");
-    if (blocks.length === 1 && !blocks[0].t) box.append(...runNodes(blocks[0].r));
-    else box.append(richNodes(blocks));
+    if (blocks.length === 1 && !blocks[0].t) box.append(...runNodes(blocks[0].r, true));
+    else box.append(richNodes(blocks, true));
     document.execCommand("insertHTML", false, box.innerHTML);
     changed();
   });
@@ -481,6 +593,7 @@ function richField() {
     const blocks = readRich(box);
     e.clipboardData.setData("text/plain", plainOf(blocks));
     e.clipboardData.setData("text/html", officeHtml(blocks));
+    e.clipboardData.setData(OWN, JSON.stringify(blocks));
     e.preventDefault();
     return true;
   };

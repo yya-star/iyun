@@ -294,6 +294,8 @@ let trailTurn = 0,
   // by the mouse passing over, it closes when the mouse goes away.
   stepsHeld = false,
   stepsQuiet = 0,
+  // The step whose list was just closed on purpose, with the mouse still on it.
+  stepShut = null,
   stepTimer = 0,
   leaveTimer = 0;
 // The menus that are open now, each beside the one before it.
@@ -320,7 +322,10 @@ async function drawTrail() {
     b.addEventListener("pointermove", (e) => {
       if (e.movementX || e.movementY) overStep(b, list, e);
     });
-    b.addEventListener("pointerleave", () => clearTimeout(stepTimer));
+    b.addEventListener("pointerleave", () => {
+      clearTimeout(stepTimer);
+      stepShut = null;
+    });
     if (trail.children.length) trail.append(node("i", "›"));
     trail.append(b);
   };
@@ -365,17 +370,22 @@ function hideSteps() {
   stepFrom?.setAttribute("aria-expanded", "false");
   stepFrom = null;
 }
+function shutSteps() {
+  const from = stepFrom;
+  hideSteps();
+  stepShut = from?.matches(":hover") ? from : null;
+}
 function overStep(from, list, e) {
   if (!prefs.trailHover || e.pointerType === "touch" || e.buttons) return;
   clearTimeout(leaveTimer);
-  if (stepFrom === from || !menu.hidden || Date.now() < stepsQuiet) return;
+  if (stepFrom === from || stepShut === from || !menu.hidden || Date.now() < stepsQuiet) return;
   clearTimeout(stepTimer);
   // With one list open the next one comes at once, as along a menu bar.
   stepTimer = setTimeout(() => openSteps(from, list, stepsHeld), stepFrom ? 60 : 250);
 }
 function pressStep(from, list) {
   clearTimeout(stepTimer);
-  if (stepFrom === from && stepsHeld) return hideSteps();
+  if (stepFrom === from && stepsHeld) return shutSteps();
   if (stepFrom !== from || !levels.length) return openSteps(from, list, true);
   // The mouse has opened it already. The press makes it stay.
   stepsHeld = true;
@@ -395,14 +405,16 @@ function enterLevel(level) {
   (level.field || level.box.querySelector(".chosen") || level.box.querySelector("button"))?.focus({ preventScroll: true });
 }
 function cutLevels(n) {
+  // A list that is still being read does not open after this.
+  levelTurn++;
   for (const x of levels.splice(n)) x.panel.remove();
   levels[n - 1]?.box.querySelector(".open")?.classList.remove("open");
 }
 let levelTurn = 0;
 async function addLevel(n, list, opener) {
-  const from = stepFrom,
-    turn = ++levelTurn;
+  const from = stepFrom;
   cutLevels(n);
+  const turn = ++levelTurn;
   if (n) opener.classList.add("open");
   const all = await list();
   if (stepFrom !== from || turn !== levelTurn || !opener.isConnected) return null;
@@ -424,11 +436,9 @@ async function addLevel(n, list, opener) {
     field.placeholder = "סינון";
     field.setAttribute("aria-label", "סינון הרשימה");
     field.maxLength = 60;
-    field.oninput = () => {
-      // What is being typed here is not taken away by the mouse.
-      stepsHeld = true;
-      draw();
-    };
+    // Who stands here is about to type, and the mouse does not take it away.
+    field.onfocus = () => (stepsHeld = true);
+    field.oninput = draw;
     panel.append(field);
   }
   panel.append(box);
@@ -465,8 +475,13 @@ function stepRow(x, n) {
     b.enter = enter;
   }
   b.classList.toggle("chosen", !!x.now);
-  b.addEventListener("pointerenter", (e) => {
-    if (!prefs.trailHover || e.pointerType === "touch") return;
+  // Counted from a movement on the row: one that a list opened over, under a
+  // mouse at rest, opens nothing.
+  let over = false;
+  b.addEventListener("pointerleave", () => (over = false));
+  b.addEventListener("pointermove", (e) => {
+    if (over || !prefs.trailHover || e.pointerType === "touch" || !(e.movementX || e.movementY)) return;
+    over = true;
     clearTimeout(stepTimer);
     // A short wait, so that the way to the next list may pass over other rows.
     stepTimer = setTimeout(() => {
@@ -506,7 +521,7 @@ function stepKeys(e, n) {
     e.preventDefault();
     opener.focus({ preventScroll: true });
     if (n) cutLevels(n);
-    else hideSteps();
+    else shutSteps();
   } else if (d) {
     e.preventDefault();
     if (i < 0 && d > 0) (box.querySelector(".chosen") || rows[0])?.focus();
