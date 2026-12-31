@@ -12,7 +12,11 @@ root = Path(__file__).resolve().parents[1]
 
 
 def engine_path():
-    """The debug build of the program, which can answer over standard input."""
+    """The debug build of the program, which can answer over standard input.
+    $IYUN_ENGINE names another build, for when the usual one is open and
+    Windows does not let it be built again."""
+    if os.getenv("IYUN_ENGINE"):
+        return Path(os.environ["IYUN_ENGINE"])
     name = "iyun.exe" if sys.platform == "win32" else "iyun"
     return root / "target" / "debug" / name
 

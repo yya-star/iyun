@@ -7,7 +7,8 @@ function visibleText(s) {
 function dock() {
   let slot = id("searchDock"),
     bar = id("search");
-  let move = !!current();
+  // At the work desk the field stays in the tool bar, with or without a source.
+  let move = !!current() || atDesk();
   if (move && bar.parentNode !== slot) slot.append(bar);
   if (!move && bar.parentNode === slot) id("info").before(bar);
 }
@@ -238,6 +239,7 @@ function latest() {
     box.append(node("h3", "נפתחו לאחרונה"));
     listEntries(box, prefs.history.slice(0, 3));
   }
+  drawDeskStart();
 }
 function records(key) {
   let saved = key == "saved";
@@ -539,6 +541,7 @@ function show(i) {
     drawToday();
     drawStatus();
     drawSession();
+    drawDeskStart();
     scrollTo(0, 0);
     q.focus();
     return;

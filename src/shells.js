@@ -31,10 +31,27 @@ const SHELLS = {
     set: { theme: "mist", align: "justify" },
     art: "M4 4H8Q10 4 10 6V42Q10 44 8 44H4Q2 44 2 42V6Q2 4 4 4ZM15 4H27Q29 4 29 6V42Q29 44 27 44H15Q13 44 13 42V6Q13 4 15 4ZM34 4H45Q47 4 47 6V42Q47 44 45 44H34Q32 44 32 42V6Q32 4 34 4ZM52 4H57Q59 4 59 6V42Q59 44 57 44H52Q50 44 50 42V6Q50 4 52 4ZM64 4H68Q70 4 70 6V42Q70 44 68 44H64Q62 44 62 42V6Q62 4 64 4Z",
   },
+  // The classic window as a tool for long hours: it opens at work, with no
+  // home page, with tools told apart by colour and shape, and dense lists.
+  desk: {
+    name: "שולחן עבודה",
+    hint: "נפתח ישר לעבודה, סמלים בצבע ורשימות צפופות",
+    base: "classic",
+    set: { theme: "window", font: "Arial", align: "justify", space: 1.7, hueIcons: true, workStart: true, denseLists: true, plainControls: true, deskGround: true },
+    art: "M2 2H70V4H2ZM2 6H5V10H2ZM7 6H10V10H7ZM12 6H15V10H12ZM19 6H22V10H19ZM24 6H27V10H24ZM31 6H50V10H31ZM52 13H70V15H52ZM54 17H68V18H54ZM56 20H68V21H56ZM56 23H68V24H56ZM54 26H68V27H54ZM56 29H68V30H56ZM2 13H50V40H2ZM2 42H18V46H2ZM20 42H36V46H20Z",
+  },
 };
 // Each dress keeps its own colours and font, so going back restores them.
-const shellKeys = ["theme", "font", "align", "space"];
+// The parts of the work desk are switches of their own (settings: חלקי הסגנון),
+// so any dress may take some of them. A dress that does not name a part
+// starts without it.
+const PARTS = ["hueIcons", "workStart", "denseLists", "plainControls", "deskGround"],
+  partsOff = Object.fromEntries(PARTS.map((k) => [k, false]));
+const shellKeys = ["theme", "font", "align", "space", ...PARTS];
 const shellName = () => (SHELLS[prefs.shell] ? prefs.shell : "iyun");
+// The dress that this one is built on. What is asked of the classic window is
+// asked of this, so that a dress built on it has its menus, bar and tabs.
+const shellBase = () => SHELLS[shellName()].base || shellName();
 function chooseShell(name) {
   const from = shellName();
   if (name === from) return;
@@ -42,9 +59,10 @@ function chooseShell(name) {
     ...prefs.shells,
     [from]: Object.fromEntries(shellKeys.map((k) => [k, prefs[k]])),
   };
-  Object.assign(prefs, prefs.shells.iyun, SHELLS[name].set, prefs.shells[name]);
+  Object.assign(prefs, partsOff, prefs.shells.iyun, name === "iyun" ? {} : partsOff, SHELLS[name].set, prefs.shells[name]);
   prefs.shell = name;
   apply();
+  latest();
   restoreSides();
   drawStatus();
   save();
@@ -255,7 +273,7 @@ function makeClassic() {
     };
   }
   document.addEventListener("keydown", (e) => {
-    if (shellName() !== "classic" || document.body.classList.contains("focus") || dialog.open) return;
+    if (shellBase() !== "classic" || document.body.classList.contains("focus") || dialog.open) return;
     if (e.altKey && !e.ctrlKey && !e.shiftKey) {
       const key = Object.keys(ACCESS).find((k) => ACCESS[k][1] === e.code);
       if (!key) return;
@@ -389,9 +407,10 @@ function makeCards() {
   id("mode").before(where);
 }
 function applyShell() {
-  const name = shellName();
+  const name = shellBase();
   document.body.dataset.shell = name;
   if (name === "classic" && !id("menubar")) makeClassic();
+  dressDesk();
   if (name === "cards" && !id("cardToc")) makeCards();
   arrangeBar();
   arrangeRails();
@@ -411,7 +430,7 @@ const tabName = (s) =>
     [/ · (סימן )?/g, " "],
   ].reduce((t, [a, b]) => t.replace(a, b), s);
 function drawShell() {
-  const name = shellName(),
+  const name = shellBase(),
     v = current();
   document.title = v ? v.label + " - עיון" : "עיון " + VERSION;
   document.querySelectorAll("#tabs .tab button:first-child").forEach((b, i) => {

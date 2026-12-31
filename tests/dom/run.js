@@ -1261,6 +1261,63 @@ test("the classic top bar: hide, move, add a command, names", async (p) => {
   await p.settle();
   ok(bars()[0] === "tree" && !p.$('#bar [data-bar="tree"]').classList.contains("off"), "the reset brings the bar back");
 });
+// The work desk is the classic window with five parts turned on. Each part is
+// a switch of its own, any dress may take it, and each dress keeps its own.
+test("the work desk: a dress of five parts, each a switch that any dress may take", async (p) => {
+  const has = (k) => p.eval(`document.body.classList.contains('${k}')`),
+    parts = p.eval("PARTS");
+  p.eval("chooseShell('classic')");
+  await p.settle();
+  ok(!parts.some(has) && !p.$("#deskStart"), "the classic window has none of the parts");
+  const landing = p.$("#search").parentNode.id;
+  p.eval("chooseShell('desk')");
+  await p.settle();
+  ok(parts.every(has), "the work desk turns every part on: " + parts.filter((k) => !has(k)));
+  eq(p.eval("document.body.dataset.shell"), "classic", "it is built on the classic window");
+  ok(p.$("#menubar") && p.$("#bar"), "with its menus and its tool bar");
+  ok(p.$('#bar [data-bar="tree"] > .hue svg') && p.$('#bar [data-bar="tree"] > i[data-i]'), "a tool has its picture, and keeps its line icon");
+  ok(p.$('.rail [data-view="books"] > .hue'), "so has a button of the side strips");
+  eq(p.$("#search").parentNode.id, "searchDock", "with no source open, the place field stands in the top bar");
+  ok(p.$$("#deskStart .deskList").length === 2, "two lists stand where the home page stood");
+  await p.openRef("יוד קי ג-ה");
+  p.eval("show(-1)");
+  await p.settle();
+  const first = p.$("#deskStart .deskList button");
+  ok(first && first.textContent.includes("יורה דעה"), "what was open is in the first list: " + first?.textContent);
+  p.click(first);
+  await p.settle();
+  ok(p.eval("!!current()"), "a press on it opens the source again");
+  // A source that is saved while reading is in the second list on the way back.
+  p.click(p.$("#bookmark"));
+  p.eval("show(-1)");
+  await p.settle();
+  ok(p.$$("#deskStart .deskList")[1].querySelector("button"), "a saved source is in the second list");
+  // One part is put away at the desk, and another is taken by the classic window.
+  p.eval("setOption(option('deskGround'),false);save()");
+  ok(!has("deskGround") && has("hueIcons"), "a part is a switch of its own");
+  p.eval("chooseShell('classic')");
+  await p.settle();
+  ok(!parts.some(has), "going back to the classic window takes the parts away");
+  p.eval("show(-1)");
+  await p.settle();
+  ok(!p.$("#deskStart") && p.$("#search").parentNode.id === landing, "and brings its home page back");
+  p.eval("setOption(option('hueIcons'),true);save()");
+  ok(has("hueIcons") && !has("workStart"), "the classic window takes one part alone");
+  p.eval("chooseShell('desk')");
+  await p.settle();
+  ok(!has("deskGround") && has("workStart"), "the desk remembers what was put away");
+  p.eval("chooseShell('iyun')");
+  await p.settle();
+  ok(!parts.some(has), "the usual dress has none of them");
+  p.eval("chooseShell('classic')");
+  await p.settle();
+  ok(has("hueIcons") && !has("denseLists"), "and the classic window remembers the one it took");
+  p.eval("settings('look')");
+  await p.settle();
+  eq(p.$$("#panel .opt").filter((r) => parts.includes(r.dataset.key)).length, parts.length, "each part has one row in the settings");
+  p.eval("resetOptions('look');dialog.open&&dialog.close()");
+  ok(!parts.some(has), "the reset of the page puts the parts away");
+});
 test("the side strips: a pane moves to the other side and changes its place", async (p) => {
   const strip = (el) => p.$$(`#${el} [data-view]`).map((b) => b.dataset.view),
     editor = () => p.$$("#panel .barEditor")[1],

@@ -4,6 +4,7 @@
 # What follows # on a line is a remark.
 style: style.css
 style: shells.css
+style: desk.css
 logic: ui/base.js          # icons, elements, requests to the engine, notices, saving the settings
 logic: ui/reader.js        # the look of the page, connecting a library, opening and showing a source, finding in the text, copying
 logic: ui/keys.js          # the keyboard
@@ -33,6 +34,7 @@ logic: ui/commands.js      # the commands in one list, by id
 logic: reading.js
 logic: look.js
 logic: shells.js
+logic: desk.js
 logic: roshem.js
 logic: week.js
 logic: more.js
