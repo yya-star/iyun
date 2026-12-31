@@ -626,7 +626,8 @@ header [aria-expanded="true"] {
   grid-template-columns: minmax(0, 1fr);
   align-items: start;
 }
-#commentPane {
+#commentPane,
+#foundPane {
   background: var(--paper);
   border: 1px solid var(--line);
   border-radius: 12px;
@@ -698,7 +699,7 @@ header [aria-expanded="true"] {
 }
 .gloss p {
   font:
-    calc(var(--size) * 0.86)/var(--space) var(--font),
+    calc(var(--size) * 0.86)/var(--space) var(--glossFont, var(--font)),
     "Times New Roman",
     serif;
   white-space: pre-wrap;
@@ -740,7 +741,8 @@ section .flash {
   .side #spread {
     grid-template-columns: minmax(0, 1.15fr) minmax(345px, 1fr);
   }
-  .side #commentPane {
+  .side #commentPane,
+  .side #foundPane {
     position: sticky;
     top: 60px;
     display: flex;
@@ -1720,7 +1722,7 @@ body.reading .endCue {
   background: var(--soft);
 }
 @media (min-width: 850px) {
-  body.reading.side #spread :is(#parallel, #commentPane) {
+  body.reading.side #spread :is(#parallel, #commentPane, #foundPane) {
     top: calc(var(--headH) + var(--navH) + var(--findH) + 2px);
     max-height: calc(100vh - var(--headH) - var(--navH) - var(--findH) - 8px - var(--foot));
   }
@@ -2499,7 +2501,7 @@ body {
   transition: background-color 0.2s;
 }
 .grain article,
-.grain :is(#commentPane, #parallel) {
+.grain :is(#commentPane, #parallel, #foundPane) {
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.55 .7' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .45 0 0 0 0 .33 0 0 0 0 .16 0 0 0 .55 -.2'/%3E%3C/filter%3E%3Crect width='240' height='240' filter='url(%23n)' opacity='.3'/%3E%3C/svg%3E");
 }
 body[data-frame="double"] article {
@@ -2508,7 +2510,7 @@ body[data-frame="double"] article {
   outline-offset: 3px;
   margin: 4px;
 }
-body[data-frame="none"] :is(article, #commentPane, #parallel) {
+body[data-frame="none"] :is(article, #commentPane, #parallel, #foundPane) {
   border-color: transparent;
   background-color: var(--paper);
 }
@@ -3022,7 +3024,7 @@ body.reading #spread button.readingLocate:hover {background:var(--paper)}
 /* Navy and gold: a gold edge under the head and around the page. */
 body[data-theme="royal"] > header {border-bottom:2px solid #d4af37}
 body[data-theme="royal"]:not([data-shell="classic"]) > header {background:linear-gradient(#123a54,#0d2b40)}
-body[data-theme="royal"] :is(article,#commentPane,#parallel) {border-color:#c9a227}
+body[data-theme="royal"] :is(article,#commentPane,#parallel,#foundPane) {border-color:#c9a227}
 body[data-theme="royal"] section .lineFocus {background:#fff3cf}
 /* The name of a commentator, as a title bar over what he says. */
 #spread .readingHead {
@@ -3426,11 +3428,15 @@ body:has(#walk:not([hidden])) #toast {
 .columns .gloss p {
   margin: 0.4em 0;
 }
-.gloss .opening {
+/* A commentary that stands beside the source, in the font of the commentaries. */
+#pairBody.commentary {
+  font-family: var(--glossFont, var(--font)), "Times New Roman", serif;
+}
+:is(.gloss, .linkedItem, .studyList, #pairBody) .opening {
   font-size: 1.12em;
   font-weight: 600;
 }
-.gloss .opening[data-dash]::after {
+:is(.gloss, .linkedItem, .studyList, #pairBody) .opening[data-dash]::after {
   content: " –";
   font-weight: normal;
 }
@@ -3598,7 +3604,18 @@ body[data-shell="classic"].barNames #bar .barName {
   align-items: center;
   gap: 6px;
 }
+/* The name keeps its whole words: the general rules of the panel give a list
+   the full width, and let a word break at any letter. */
 .barRow .barItem {
+  flex: 1;
+  overflow-wrap: break-word;
+}
+:is(#panel, .sideBody) .barRow select {
+  flex: 0 1 auto;
+  width: auto;
+  min-width: 0;
+}
+:is(#panel, .sideBody) .barRow .barAdd {
   flex: 1;
 }
 .barRow .barMove {
@@ -3739,6 +3756,16 @@ body.flow #spread .aligned {
   #searchPage.withPreview .sideBody > * {
     max-width: min(860px, 60cqi);
   }
+}
+/* The results of the search, in the place of the commentaries. */
+.foundOpen :is(#commentPane, #parallel),
+#foundPane[hidden] {
+  display: none;
+}
+#foundPane .sideBody {
+  overflow: auto;
+  min-height: 100px;
+  padding: 4px 6px 24px;
 }
 /* The text behind does not move meanwhile. */
 html:has(body.searching) {

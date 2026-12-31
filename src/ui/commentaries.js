@@ -15,6 +15,7 @@ function resetPane() {
   id("scope").hidden = true;
   id("filterComments").value = "";
   id("filterComments").hidden = true;
+  placeFound();
 }
 function initPane(v) {
   paintNote();
@@ -76,6 +77,7 @@ function positionPane(v) {
   id("mode").textContent = layout(v).mode === "side" ? "⇩" : "⇄";
   id("mode").title =
     layout(v).mode === "side" ? "הצגה מתחת למקור" : "הצגה לצד המקור";
+  placeFound();
 }
 function closePane() {
   reading.snapshot();
@@ -95,6 +97,8 @@ function togglePane() {
     toggleStudy(current());
     return;
   }
+  // The results of the search stood over the commentaries.
+  if (closeFound() && (current().expanded || current().pairMode)) return;
   if (!id("commentPane").hidden) {
     closePane();
     return;
@@ -361,9 +365,11 @@ function paintSource() {
     p.classList.toggle("linked", !!v.expanded && linked.has(v.ids[i]));
     p.classList.toggle("lineFocus", v.line === i);
     p.classList.toggle("targetLine", !!v.direct?.linked.includes(v.ids[i]));
-    p.title = v.expanded
-      ? "לחיצה לסינון לפי שורה זו"
-      : "לחיצה לפתיחת מפרשים לשורה זו";
+    p.title = !prefs.clickComments
+      ? ""
+      : v.expanded
+        ? "לחיצה לסינון לפי שורה זו"
+        : "לחיצה לפתיחת מפרשים לשורה זו";
   });
 }
 function selectLine(i) {
@@ -373,6 +379,15 @@ function selectLine(i) {
     studyFilter(v, i);
     return;
   }
+  // With the setting off a press only marks the line, for the arrows and for a
+  // note. Commentaries that are already open stay as they are.
+  if (!prefs.clickComments) {
+    if (v.expanded) return;
+    v.line = v.line === i ? null : i;
+    paintSource();
+    return;
+  }
+  closeFound();
   v.line = v.line === i ? null : i;
   v.which = "all";
   id("filterComments").value = "";
@@ -670,18 +685,22 @@ function headCopy(g, texts) {
   };
   return [b];
 }
-// Opens a commentator as the text itself, in a new tab, at this comment.
-function openAsMain(g, lid) {
+// Opens a commentary as a book of its own, in a new tab, at this comment, and
+// not beside its source, where it already stands.
+async function openAsBook(bid, lid) {
+  const r = await call("where", { bid, lid });
+  if (r.error) return notice(r.error);
+  return openRef(r.q.replace(/^מקור::/, "ספר::"), true);
+}
+function openAsMain(g, lid, words = "") {
   const b = button(
-    "",
-    async (e) => {
+    words,
+    (e) => {
       e?.stopPropagation();
-      const r = await call("where", { bid: g.id, lid });
-      if (r.error) return notice(r.error);
-      openRef(r.q, true);
+      return openAsBook(g.id, lid);
     },
     "book",
-    "פתיחת " + visibleText(g.title) + " כטקסט ראשי, בלשונית חדשה",
+    "פתיחת " + visibleText(g.title) + " כספר, בלשונית חדשה",
   );
   b.className = "openAsMain";
   b.setAttribute("aria-label", b.title);

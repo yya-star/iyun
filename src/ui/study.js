@@ -115,6 +115,7 @@ async function drawStudy(v) {
       g.title + (g.chapter ? " · לפי סימן" : " · לפי קישורים"),
     );
     const card = reading.group(list, g, source, head, v.ids[st.line] ?? null);
+    head.after(openAsMain(g, entries[0].id));
     card.classList.add("studyBook");
     g.texts ??= new Map();
     const keys = entries.filter((e) => !g.texts.has(e.id)).map((e) => e.id);
@@ -138,7 +139,7 @@ async function drawStudy(v) {
       if (!item) continue;
       const line = node("p", visibleText(item.text));
       line.classList.toggle("locked", !!g.locked);
-      addAnchors(line, item.text, item.markers, g.id, item.id);
+      withOpening(line, item, () => addAnchors(line, item.text, item.markers, g.id, item.id));
       line.dataset.place = entry.id;
       line.readRefs = entry.src;
       line.title = item.label || g.title;

@@ -149,6 +149,7 @@ function paintPair(v) {
   const body = id("pairBody"),
     cross = v.pairMode === "cross";
   body.replaceChildren();
+  body.classList.toggle("commentary", !cross);
   const items = cross
     ? v.cross.lines.map((text, i) => ({
         text,
@@ -158,13 +159,17 @@ function paintPair(v) {
     : v.direct.items;
   for (let item of items) {
     let p = node("p", visibleText(item.text));
-    addAnchors(
-      p,
-      item.text,
-      item.markers,
-      cross ? v.cross.bid : v.direct.bid,
-      item.id,
-    );
+    const add = () =>
+      addAnchors(
+        p,
+        item.text,
+        item.markers,
+        cross ? v.cross.bid : v.direct.bid,
+        item.id,
+      );
+    // Beside the source stands a commentary. In the comparison it is a source.
+    if (!cross && v.direct.beside) withOpening(p, item, add);
+    else add();
     if (!cross && v.direct.beside) besideItem(v, item, p);
     body.append(p);
   }

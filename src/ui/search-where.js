@@ -4,12 +4,15 @@
 // comes back when a result is opened or the search is closed.
 const SEARCH_PLACES = {
   side: "בסרגל הצד",
+  pane: "בסרגל הצד, והתוצאות בחלונית המפרשים",
   dialog: "בחלונית נפתחת",
   main: "באזור העיון",
 };
 // These work beside the search, and do not send it away.
 const BESIDE_SEARCH = ["openSearch", "tree", "saved", "allNotes", "openLook", "settings", "guide"];
 const searchPlace = () => (SEARCH_PLACES[prefs.searchPlace] ? prefs.searchPlace : "side");
+// The words are typed in the side pane.
+const searchAtSide = () => ["side", "pane"].includes(searchPlace());
 const searchPage = node("div"),
   searchBody = node("div", "", "sideBody");
 searchPage.id = "searchPage";
@@ -63,7 +66,73 @@ function placeSearchPage() {
 // The place was changed: what is open closes at the old one.
 function leaveSearch() {
   closeSearchPage();
-  if (searchPlace() !== "side" && viewing("search")) closeSide(sideOf("search"));
+  useFound(null, null);
+  if (!searchAtSide() && viewing("search")) closeSide(sideOf("search"));
+}
+// The results in the place of the commentaries (searchPlace "pane"): the words
+// stay in the side pane, and the list stands beside the source and stays there
+// while its results are opened one after the other. The commentaries wait
+// behind it. Where they have no place beside the text (no source, a narrow
+// window, the comparison of the Tur) the list goes back under the words.
+const foundPane = node("aside"),
+  foundBody = node("div", "", "sideBody");
+let foundList = null,
+  foundHome = null,
+  foundOff = false;
+foundPane.id = "foundPane";
+foundPane.hidden = true;
+foundPane.setAttribute("aria-label", "תוצאות החיפוש");
+{
+  const head = node("div", "", "row");
+  head.append(node("h3", "תוצאות החיפוש", "grow"), button("", () => closeFound(), "x", "סגירה וחזרה למפרשים (F7)"));
+  foundPane.append(head, foundBody);
+  id("spread").append(foundPane);
+}
+const foundWatch = new MutationObserver(() => placeFound());
+function useFound(home, list) {
+  foundWatch.disconnect();
+  foundHome = home;
+  foundList = list;
+  foundOff = false;
+  foundBody.replaceChildren();
+  if (list) foundWatch.observe(list, { childList: true });
+  placeFound();
+}
+function placeFound() {
+  const v = current(),
+    was = !foundPane.hidden,
+    fits =
+      !!foundList?.childNodes.length &&
+      searchPlace() === "pane" &&
+      railsOn() &&
+      innerWidth >= 850 &&
+      !!v &&
+      v.pairMode !== "cross",
+    on = fits && !foundOff;
+  if (on && foundList.parentElement !== foundBody) foundBody.replaceChildren(foundList);
+  if (!fits && foundList?.parentElement === foundBody && foundHome?.querySelector("#searchField")) foundHome.append(foundList);
+  foundPane.hidden = !on;
+  document.body.classList.toggle("foundOpen", on);
+  if (on) {
+    splitWidth(v, layout(v).width || 46);
+    document.body.classList.add("side", "withPane");
+  } else if (was) {
+    if (v?.expanded) positionPane(v);
+    else if (!v?.pairMode) document.body.classList.remove("side", "withPane");
+  }
+}
+// Beside the results there is room for one text. A commentary opens there as a
+// book, since next to its source it would be hidden behind them.
+const besideFound = (q) => (foundPane.hidden ? q : q.replace(/^מקור::/, "ספר::"));
+// Whether the list was there to be closed.
+function closeFound() {
+  if (foundPane.hidden) return false;
+  if (foundPane.contains(document.activeElement)) document.activeElement.blur();
+  if (lastSearch.q) lastSearch.top = foundBody.scrollTop;
+  foundOff = true;
+  hidePreview();
+  placeFound();
+  return true;
 }
 // The choice of the place, inside the search itself.
 function searchPlaceSelect(moved) {

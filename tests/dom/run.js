@@ -552,7 +552,38 @@ test("the setting turns the search without an index off", async (p) => {
 
 // The search stands in the side pane, in a window or in the middle, and only
 // one of them is open at a time.
-test("the search opens in each of its three places, and closes there", async (p) => {
+test("the tabs stand where the reader wants them, and are pinned by their own pin", async (p) => {
+  p.eval("prefs.rails=true;innerWidth=1300;chooseShell('classic');placeSides()");
+  await p.openRef("יוד קי ג-ה");
+  await p.eval("openRef('בק כג:',true)");
+  await p.settle();
+  const set = async (v) => { p.eval(`setOption(OPTIONS.find(o=>o.key==='tabsAt'),'${v}')`); await p.settle(); };
+  const at = () => p.d.body.dataset.tabs;
+  eq(at(), "bottom", "as the classic dress has them");
+  await set("top");
+  eq(at(), "top", "over the text");
+  await set("side");
+  const rows = () => p.$$(".sideTabs .tab");
+  eq(rows().length, 2, "a list at the side");
+  p.click(rows()[0].querySelector("button"));
+  await p.settle();
+  ok(p.eval("active") === 0 && rows()[0].classList.contains("active"), "a press opens the tab");
+  p.click(rows()[1].querySelector(".pinTab"));
+  await p.settle();
+  ok(p.eval("tabs[0].pinned") && rows()[0].classList.contains("pinned"), "the pin holds it, first in the list");
+  p.click(rows()[0].querySelector("button:last-child"));
+  await p.settle();
+  ok(!p.eval("tabs.some(t=>t.pinned)"), "and lets it go");
+  p.click('#railR [data-view="tabs"]');
+  await p.settle();
+  ok(!rows().length || p.$("#dock").hidden, "the button closes the list");
+  p.eval("innerWidth=600;placeSides()");
+  eq(at(), "bottom", "without the strips, in the usual place");
+  p.eval("innerWidth=1300;placeSides()");
+  await set("auto");
+  eq(p.$$("#tabs .tab").length, 2, "the row is whole");
+});
+test("the search opens in each of its places, and closes there", async (p) => {
   await p.openRef("יוד קי");
   const label = p.eval("current().label");
   const press = async () => {
@@ -596,6 +627,35 @@ test("a result of the search in the middle opens the source, and the list comes 
   p.eval("openSearch()");
   await p.settle();
   ok(p.$("#searchPage .entry.result"), "the results are still there");
+}, { files: { "שיעורים.txt": "# פתיחה\nדין הנאה מאיסורין\nשורה אחרת" } });
+test("the results stand in the place of the commentaries, and the words at the side", async (p) => {
+  await p.openRef("יוד קי ג-ה");
+  p.eval("prefs.rails=true;innerWidth=1300;prefs.searchPlace='pane';current().expanded||togglePane()");
+  await p.settle();
+  await searchWords(p, "הנאה");
+  const shown = () => !p.$("#foundPane").hidden && p.d.body.classList.contains("foundOpen");
+  ok(p.$("#searchField").closest(".sidePane"), "the words are typed at the side");
+  ok(shown() && p.$("#foundPane .entry.result"), "the results are beside the source");
+  ok(!p.$(".sidePane .entry.result"), "and not under the words");
+  p.$("#foundPane .entry.result").click();
+  await p.settle();
+  ok(p.eval("current().book").includes("שיעורים"), "the source of the result is open");
+  ok(shown() && p.$("#foundPane .entry.result"), "the list stays");
+  p.eval("closeSide(sideOf('search'))");
+  await p.settle();
+  ok(shown(), "also when the side pane is closed");
+  await p.openRef("יוד קי ג-ה");
+  p.key("F7");
+  await p.settle();
+  ok(!shown() && !p.$("#commentPane").hidden, "F7 brings the commentaries back");
+  p.eval("openSearch()");
+  await p.settle();
+  ok(shown(), "the search shows the results again");
+  p.eval("innerWidth=800;placeSides()");
+  ok(!shown(), "no place for them in a narrow window");
+  p.eval("innerWidth=1300;prefs.searchPlace='side';leaveSearch();openSearch()");
+  await p.settle();
+  ok(!shown() && p.$(".sidePane .entry.result"), "at the side again");
 }, { files: { "שיעורים.txt": "# פתיחה\nדין הנאה מאיסורין\nשורה אחרת" } });
 test("the search is limited to the books that were chosen", async (p) => {
   const names = (box) => [...box.querySelectorAll(".entry.result small:first-child")].map((e) => e.textContent).join("|");
@@ -770,6 +830,105 @@ test("finding in the passage keeps the marks of the opening words in the source"
   ok(p.$$("section mark").length > 0, "the word is found");
   ok(p.eval("columnLinks.length > 0 && columnLinks.every(l => l.p.isConnected)"), "and the marks stand on the lines that are shown");
 }, { sql: commented });
+
+// The panel that opens from a mark, and the comparison of the Tur, show the
+// opening words like the pane does, and lead to the commentary as a book.
+test("the panel of a line: opening words, and the commentary as a book", async (p) => {
+  await p.openRef("יוד קי ג-ה");
+  p.eval("setOption(OPTIONS.find(o=>o.key==='openingBold'),true)");
+  p.eval("linkedPopup(current().bid,current().ids[0],null)");
+  await p.settle();
+  const book = p.$$("#panel .linkedBook").find((b) => b.textContent.includes("מפרש בדיקה"));
+  book.open = true;
+  book.dispatchEvent(new p.w.Event("toggle"));
+  await p.settle();
+  eq(book.querySelector(".linkedItem .opening")?.textContent, "שורת בדיקה", "the opening words stand out");
+  const open = book.querySelector(".linkedItem .openAsMain");
+  ok(open?.textContent.includes("פתיחה כספר"), "the button is there at once");
+  p.click(open);
+  await p.settle();
+  eq(p.eval("current().bid"), 40, "the commentary itself is opened");
+  ok(!p.eval("current().direct"), "as a book, not beside its source");
+}, { sql: commented });
+
+test("a commentary that was found is not hidden behind the results", async (p) => {
+  await p.openRef("יוד קי ג-ה");
+  p.eval("prefs.rails=true;innerWidth=1300;prefs.searchPlace='pane'");
+  const beside = "current().pairMode==='direct'&&!!current().direct.beside",
+    rashi = "'מקור::רש״י על בבא קמא::1'";
+  await p.eval(`openRef(${rashi},true)`);
+  await p.settle();
+  ok(p.eval(beside), "elsewhere it opens beside its source");
+  // The sample library has no index, so the list is of the reader's own books.
+  await searchWords(p, "הנאה");
+  ok(p.$("#foundPane .entry.result"), "the results are shown");
+  await p.eval(`openPlace(${rashi},{target:document.querySelector("#foundPane .entry.result"),ctrlKey:false,detail:0})`);
+  await p.settle();
+  ok(!p.eval(beside) && !p.$("#foundPane").hidden, "beside the results it opens as a book");
+  ok(p.$("section").textContent.includes("בדיקת רש״י"), "and its words are seen");
+}, {
+  sql: "create table book_base_text(bookId,baseBookId);insert into book_base_text values(30,2);",
+  files: { "שיעורים.txt": "# פתיחה\nדין הנאה מאיסורין" },
+});
+
+test("a press on a line leaves the commentaries closed when it is set so", async (p) => {
+  await p.openRef("יוד קי ג-ה");
+  p.eval("current().expanded&&closePane()");
+  p.eval("setOption(OPTIONS.find(o=>o.key==='clickComments'),false)");
+  await p.settle();
+  const line = () => p.$$("section p")[1];
+  p.click(line());
+  await p.settle();
+  ok(p.$("#commentPane").hidden && !p.eval("current().expanded"), "the pane stays closed");
+  ok(line().classList.contains("lineFocus"), "the line is marked");
+  p.eval("step(1,false)");
+  await p.settle();
+  ok(p.$("#commentPane").hidden && p.eval("current().line") === 2, "the arrows go on without the pane");
+  const item = p.eval("lineItems({p:document.querySelectorAll('section p')[1],bid:current().bid,lid:current().ids[1]}).find(i=>i[0]==='מפרשים על השורה הזאת')");
+  item[1]();
+  await p.settle();
+  ok(!p.$("#commentPane").hidden && p.eval("current().line") === 1, "the right button shows them");
+  p.click(p.$$("section p")[0]);
+  await p.settle();
+  eq(p.eval("current().line"), 1, "a press does not change what is shown");
+  p.eval("setOption(OPTIONS.find(o=>o.key==='clickComments'),true)");
+  p.click(p.$$("section p")[0]);
+  await p.settle();
+  eq(p.eval("current().line"), 0, "switched on again, a press chooses the line");
+});
+
+test("the Gemara is copied without question marks, exclamation marks and dashes", async (p) => {
+  await p.openRef("בק כג:");
+  const copy = (t) => p.eval("copyWords(" + JSON.stringify(t) + ",current())");
+  eq(copy("אף הכא נמי לחיובא! אלא אמר רב פפא: חיובי מאי ניהו? — יציאות, תרתי הויין! — שתים"),
+    "אף הכא נמי לחיובא אלא אמר רב פפא: חיובי מאי ניהו יציאות, תרתי הויין שתים", "the marks are left out");
+  eq(copy("המוציא — חייב. ״יציאות״ קתני!\nאבן־העזר, בין־השמשות?"), "המוציא חייב. ״יציאות״ קתני\nאבן־העזר, בין־השמשות", "the rest stays, line by line");
+  p.eval("setOption(OPTIONS.find(o=>o.key==='copyPlain'),false)");
+  eq(copy("ניהו? — כן!"), "ניהו? — כן!", "as it is when switched off");
+  p.eval("setOption(OPTIONS.find(o=>o.key==='copyPlain'),true)");
+  await p.openRef("יוד קי ג-ה");
+  eq(copy("ניהו? — כן!"), "ניהו? — כן!", "other books as they are");
+});
+
+test("turning the wheel on at the end opens the next source", async (p) => {
+  await p.openRef("יוד קי ג-ה");
+  p.eval("current().next='בק כג:';current().prev=''");
+  const wheel = (y, at) => p.eval(`wheelOn({deltaY:${y},deltaMode:0,target:document.querySelector('section p')},${at})`);
+  const label = p.eval("current().label");
+  p.eval("setOption(OPTIONS.find(o=>o.key==='wheelNext'),false)");
+  for (const at of [1000, 1300, 1400, 1500]) wheel(100, at);
+  await p.settle();
+  eq(p.eval("current().label"), label, "nothing when it is switched off");
+  p.eval("setOption(OPTIONS.find(o=>o.key==='wheelNext'),true)");
+  wheel(100, 5000);
+  wheel(100, 5100);
+  wheel(100, 5300);
+  await p.settle();
+  eq(p.eval("current().label"), label, "the turn that came to the end does not count");
+  wheel(100, 5400);
+  await p.settle();
+  ok(p.eval("current().label").includes("בבא קמא"), "turning on opens the next: " + p.eval("current().label"));
+});
 
 // The opening words have two switches of their own, in the usual view too.
 test("the opening words: emphasis and marking, each by its own switch", async (p) => {

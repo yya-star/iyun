@@ -120,7 +120,7 @@ function tabKeys(e) {
   if (!e.ctrlKey || e.altKey) return false;
   if (e.shiftKey && e.code === "KeyT") reopenTab();
   else if (!e.shiftKey && e.code === "KeyW") {
-    if (tabs[active]?.pinned) notice("הלשונית מוצמדת. אפשר לבטל בלחיצה ימנית עליה");
+    if (tabs[active]?.pinned) notice("הלשונית מוצמדת. לביטול לוחצים על הנעץ שעליה");
     else closeTab(active);
   } else if (e.key === "Tab" && tabs.length) {
     const n = tabs.length;
@@ -191,6 +191,8 @@ function previewable(b, item, words, open) {
   b.addEventListener("focus", () => b.matches(":focus-visible") && start(90)());
   b.addEventListener("pointerleave", () => !dialog.open && hidePreview(300));
   b.addEventListener("blur", () => !dialog.open && hidePreview(300));
+  // What was chosen is opened, and the preview would only cover it.
+  b.addEventListener("click", () => hidePreview());
 }
 async function preview(b, item, words, open) {
   const turn = ++viewTurn,
@@ -251,7 +253,7 @@ function placePreview(b) {
   // In the middle of the window the list leaves room at its left.
   const page = b.closest("#searchPage"),
     edge = page ? page.getBoundingClientRect().left : 0,
-    frame = (beside ? dialog : b.closest(".sidePane") || b).getBoundingClientRect(),
+    frame = (beside ? dialog : b.closest(".sidePane, #foundPane") || b).getBoundingClientRect(),
     onLeft = frame.left + frame.width / 2 > innerWidth / 2 || beside || !!page,
     room = (onLeft ? frame.left - edge : innerWidth - frame.right) - 16;
   if (page && room < 240) return hidePreview();

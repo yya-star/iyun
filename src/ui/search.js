@@ -266,6 +266,8 @@ function openSearch() {
     if (field.value.trim() && lastSearch.q !== field.value) lastSearch = { q: field.value, without, within: scope };
   }));
   panel.append(modes, form, ways, kept, list);
+  const apart = searchPlace() === "pane" && panel !== id("panel");
+  useFound(apart ? panel : null, apart ? list : null);
   drawWays();
   // The other books of whoever wrote the open source.
   if (!author && v?.bid > 0) {
@@ -283,8 +285,9 @@ function openSearch() {
   if (!quiet) field.focus();
   const words = async (at, top) => {
     if (scope?.chosen) await settled;
+    foundOff = false;
     return findWords(
-      panel,
+      apart ? foundBody : panel,
       list,
       {
         q: field.value,
@@ -305,6 +308,7 @@ function openSearch() {
     e.preventDefault();
     drawKept();
     if (searchMode === "words") return words();
+    foundOff = false;
     let alive = guard(panel);
     list.textContent = "מחפש…";
     let r = await call(searchMode, {
@@ -481,7 +485,7 @@ async function findWords(panel, list, asked, at = null, top = 0, setFind) {
     for (const [k, item] of r.items.entries()) {
       const i = from + k;
       let b = button("", (e) => {
-        lastSearch.top = scrollerOf(panel).scrollTop;
+        lastSearch.top = scrollerOf(list.parentElement).scrollTop;
         openFound(found, i, e);
       });
       b.className = "entry result";
@@ -511,7 +515,10 @@ async function findWords(panel, list, asked, at = null, top = 0, setFind) {
     list.append(more);
   }
   add(r);
-  if (top) scrollerOf(panel).scrollTop = top;
+  if (top) {
+    placeFound();
+    scrollerOf(list.parentElement).scrollTop = top;
+  }
 }
 // A result which is open: its words are marked in the text, and a small bar
 // leads to the next one without going back to the list.
@@ -551,7 +558,7 @@ async function openFound(found, i, e) {
   const at = e ? -1 : tabs.findIndex((t) => t.data.q === walk?.q && !t.pinned);
   if (at >= 0) {
     if (at !== active) show(at);
-    await openRef(item.q);
+    await openRef(besideFound(item.q));
   } else await openPlace(item.q, e);
   if (turn !== walkTurn) return;
   walking = false;
