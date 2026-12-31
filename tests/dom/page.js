@@ -12,7 +12,9 @@ const cp = require("child_process");
 const readline = require("readline");
 
 const root = path.resolve(__dirname, "..", "..");
-const engine = path.join(root, "target", "debug", process.platform === "win32" ? "iyun.exe" : "iyun");
+// $IYUN_ENGINE names another build, for when the usual one is open and Windows
+// does not let it be built again.
+const engine = process.env.IYUN_ENGINE || path.join(root, "target", "debug", process.platform === "win32" ? "iyun.exe" : "iyun");
 // A promise of the page that fails with nobody waiting reaches Node itself;
 // it is an error of the page that is open.
 let sink = null;
