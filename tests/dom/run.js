@@ -316,6 +316,12 @@ test("restoring a backup keeps the look of joined notes, and brings back one tha
   set({ text: "כאן", rich: [...bold("כאן"), { r: [] }] });
   await restore({ text: "שם", rich: bold("שם") });
   eq(JSON.stringify(looks()), JSON.stringify(["b", "", "b"]), "both keep their look");
+  // An empty item at the end of a list.
+  set({ text: "א. כאן\nב.", rich: [{ ...bold("כאן")[0], t: "a", d: 0 }, { r: [], t: "a", d: 0 }] });
+  await restore({ text: "שם", rich: bold("שם") });
+  eq(JSON.stringify(looks()), JSON.stringify(["b", "", "", "b"]), "also after an empty item");
+  set({ text: "כאן", rich: [...bold("כאן"), { r: [] }] });
+  await restore({ text: "שם", rich: bold("שם") });
   // That note, already joined, comes to another one.
   const joined = JSON.parse(p.eval("JSON.stringify(prefs.notes.k)"));
   set({ text: "אחר" });

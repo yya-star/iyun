@@ -68,6 +68,53 @@ def edges(page, fresh, field, tool, draft):
     tool("mark").click()
     page.keyboard.type("ZZ")
     assert draft()["rich"][0]["r"] == [["אב", "h"], ["ZZ", ""], ["גד", "h"]], draft()
+    # Undo and redo go over a marker that was turned off, and lose nothing.
+    fresh()
+    for words in ("לפני ", "אחד", " עוד"):
+        page.keyboard.type(words)
+        tool("mark").click()
+    before = draft()
+    for key in ("Control+z", "Control+y"):
+        for _ in range(16):
+            page.keyboard.press(key)
+        assert key != "Control+z" or draft()["text"] == "", draft()
+    assert draft()["text"] == before["text"], (draft(), before)
+    # A line that is cut whole takes its end with it.
+    fresh()
+    for i, words in enumerate(("אחד", "שתים", "שלוש")):
+        page.keyboard.type(words)
+        if i < 2:
+            page.keyboard.press("Enter")
+    page.keyboard.press("Home")
+    page.keyboard.press("Shift+ArrowUp")
+    page.keyboard.press("Control+x")
+    assert draft()["text"] == "אחד\nשלוש", draft()
+    page.keyboard.press("Control+Home")
+    page.keyboard.press("Control+v")
+    assert draft()["text"] == "שתים\nאחד\nשלוש", draft()
+    page.keyboard.press("Control+Home")
+    html(None, "שורה\n")
+    assert draft()["text"] == "שורה\nשתים\nאחד\nשלוש", draft()
+    # Part of a list that is cut and put back is as it was.
+    fresh()
+    tool("a").click()
+    for i, words in enumerate(("אחד שתים", "שלוש", "חמש שש")):
+        page.keyboard.type(words)
+        if i < 2:
+            page.keyboard.press("Enter")
+    before = draft()
+    page.evaluate("""()=>{const l=document.querySelectorAll('.noteField li'),r=document.createRange();
+        r.setStart(textNodes(l[0])[0].n,4);r.setEnd(textNodes(l[2])[0].n,3);getSelection().removeAllRanges();getSelection().addRange(r)}""")
+    page.keyboard.press("Control+x")
+    page.keyboard.press("Control+v")
+    assert draft()["text"] == before["text"], (draft(), before)
+    # An item that is chosen by three presses comes alone.
+    field.locator("li").nth(1).click(click_count=3)
+    page.keyboard.press("Control+c")
+    page.keyboard.press("Control+End")
+    page.keyboard.press("Enter")
+    page.keyboard.press("Control+v")
+    assert draft()["text"] == before["text"] + "\nד. שלוש", draft()
     # A list button leaves the keyboard where it was, on every line.
     fresh()
     page.keyboard.type("אחד")

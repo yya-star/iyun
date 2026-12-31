@@ -105,12 +105,16 @@ impl Lists {
             self.id = id;
             self.open = [None; 9];
         }
+        // Back to a level that was skipped on the way in: a word processor would
+        // count it as begun already, so it is a list of its own.
+        let skipped = self.open[depth + 1..].iter().any(Option::is_some);
         self.open[depth + 1..].fill(None);
         let fits = |all: &[[char; 9]], at: usize| [' ', kind].contains(&all[at][depth]);
         // The list that this level is in, or the one it stands in. A line of
         // another kind begins a list of its own.
         let near = match self.open[depth] {
             Some(at) => Some(at).filter(|at| self.all[*at][depth] == kind),
+            None if skipped => None,
             None => self.open[..depth].iter().rev().flatten().next().copied(),
         };
         let at = near.filter(|at| fits(&self.all, *at)).unwrap_or_else(|| {
@@ -278,6 +282,7 @@ mod tests {
         assert_eq!(numbers(&two), [1, 1, 1, 2, 1, 1]);
         let turn = [("a", 0), ("1", 0), ("a", 0)];
         assert_eq!(numbers(&turn), [1, 2, 3]);
+        assert_eq!(numbers(&[("a", 0), ("a", 2), ("1", 1)]), [1, 1, 2]);
         assert_eq!(text.matches("word/numbering.xml").count(), 3);
         assert_eq!(text.matches("<w:abstractNum ").count(), 2);
         assert_eq!(text.matches("<w:numId w:val=\"1\"/>").count(), 3);

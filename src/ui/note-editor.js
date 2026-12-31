@@ -26,7 +26,8 @@ function listMarks(blocks) {
 const lineText = (x) => x.r.map((r) => r[0]).join("");
 function plainOf(blocks) {
   const marks = listMarks(blocks);
-  return blocks.map((x, i) => (marks[i] ? marks[i] + " " : "") + lineText(x)).join("\n");
+  // An empty item is its letter alone, with no space that trimming would take.
+  return blocks.map((x, i) => [marks[i], lineText(x)].filter(Boolean).join(" ")).join("\n");
 }
 const plainBlocks = (text) =>
   String(text || "")
@@ -317,7 +318,7 @@ function noteLines(n) {
       if (x.t && !inside) listSeq++;
       inside = !!x.t;
       return {
-        text: (marks[i] ? marks[i] + " " : "") + lineText(x),
+        text: [marks[i], lineText(x)].filter(Boolean).join(" "),
         runs: x.r,
         ...(x.t ? { list: { id: listSeq, kind: x.t, depth: x.d || 0, mark: marks[i] } } : {}),
       };
@@ -496,20 +497,17 @@ function richField() {
     const on = area.is(name);
     const r = inside();
     if (name === "mark" && on && r.collapsed) {
-      // While writing: what comes next is after the marked words. The letter
-      // without a width holds the place, and is no part of the note.
-      const next = document.createTextNode("\u200b"),
-        at = markHere(),
-        tail = document.createRange();
-      // In the middle of marked words, those that follow stay marked.
-      tail.setStart(r.startContainer, r.startOffset);
-      tail.setEndAfter(at);
-      const rest = tail.extractContents();
-      if (rest.textContent) at.after(rest);
-      at.after(next);
-      r.setStart(next, 1);
-      r.collapse(true);
-      choose(r);
+      // While writing: what comes next is not marked. A letter without a width
+      // holds the place, and is no part of the note. All by commands of the
+      // browser, so that undo and redo know of them.
+      document.execCommand("insertText", false, "\u200b");
+      const at = inside(),
+        one = document.createRange();
+      one.setStart(at.startContainer, at.startOffset - 1);
+      one.setEnd(at.startContainer, at.startOffset);
+      choose(one);
+      act("hiliteColor", "transparent");
+      getSelection().collapseToEnd();
     } else if (name === "mark") act("hiliteColor", on ? "transparent" : MARKER);
     else act(name);
     changed();
@@ -567,9 +565,22 @@ function richField() {
     if (!blocks?.length) return;
     // Into a line of a list: the lines stay together in it.
     if (here() && !blocks.some((x) => x.t)) blocks = [{ r: blocks.flatMap((x, i) => (i ? [["\n", ""], ...x.r] : x.r)) }];
+    // Plain items into an item that has words: the ends join those around them.
+    const item = here() && inside().startContainer.parentElement?.closest("li");
+    if (item?.textContent && blocks.every((x) => x.t && !x.d && !x.r.some((r) => r[1])) && depthOf(here()) === 0) {
+      document.execCommand("insertText", false, blocks.map(lineText).join("\n"));
+      return changed();
+    }
     const box = node("div");
     if (blocks.length === 1 && !blocks[0].t) box.append(...runNodes(blocks[0].r, true));
     else box.append(richNodes(blocks, true));
+    // An empty line at the edge is only the end of the line beside it.
+    if (blocks.length > 1)
+      for (const [x, line] of [
+        [blocks[0], box.firstChild],
+        [blocks.at(-1), box.lastChild],
+      ])
+        if (!x.t && !lineText(x)) line.replaceWith(node("br", "", "Apple-interchange-newline"));
     document.execCommand("insertHTML", false, box.innerHTML);
     changed();
   });
@@ -590,7 +601,14 @@ function richField() {
     }
     const box = node("div");
     box.append(part);
-    const blocks = readRich(box);
+    const blocks = readRich(box),
+      said = getSelection().toString(),
+      words = (x) => x && !x.t && lineText(x);
+    // An end of line that was chosen at the edge goes with the words, and an
+    // item of a list of which nothing was chosen does not.
+    if (/\n$/.test(said) && words(blocks.at(-1))) blocks.push({ r: [] });
+    if (/^\n/.test(said) && words(blocks[0])) blocks.unshift({ r: [] });
+    if (blocks.length > 1 && blocks.at(-1).t && !lineText(blocks.at(-1))) blocks.pop();
     e.clipboardData.setData("text/plain", plainOf(blocks));
     e.clipboardData.setData("text/html", officeHtml(blocks));
     e.clipboardData.setData(OWN, JSON.stringify(blocks));
