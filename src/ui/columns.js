@@ -175,6 +175,7 @@ function columnsHead(v) {
     : shown?.length
       ? shown.map((g) => shortName(g, v)).join(", ") + " · " + v.label
       : "כל המפרשים ל" + v.label;
+  head.firstChild.title = head.firstChild.textContent;
 }
 
 function setColumns() {

@@ -42,6 +42,7 @@ function apply() {
 function modal(title, wide = false) {
   id("title").textContent = title;
   dialog.classList.toggle("wide", wide);
+  dialog.classList.remove("writing");
   panel.replaceChildren();
   if (!dialog.open) dialog.showModal();
   dialog.scrollTop = 0;

@@ -274,7 +274,9 @@ document.addEventListener("pointerdown", (e) => {
 window.addEventListener("resize", () => hidePreview());
 
 // The way to the open place, from the shelf to the siman. Each step opens the
-// list it was taken from, so that a neighbour is one press away.
+// list it was taken from, so that a neighbour is one press away. The lists are
+// menus one beside the other, as in Windows XP: the mouse over a step opens its
+// list, and over a shelf in the list, what is on the shelf (setting trailHover).
 const trail = node("div");
 trail.id = "trail";
 trail.hidden = true;
@@ -286,7 +288,18 @@ steps.id = "steps";
 steps.hidden = true;
 document.body.append(steps);
 let trailTurn = 0,
-  stepFrom = null;
+  trailPath = [],
+  stepFrom = null,
+  // Opened by a press, the menu waits for a choice or a press elsewhere. Opened
+  // by the mouse passing over, it closes when the mouse goes away.
+  stepsHeld = false,
+  stepsQuiet = 0,
+  // The step whose list was just closed on purpose, with the mouse still on it.
+  stepShut = null,
+  stepTimer = 0,
+  leaveTimer = 0;
+// The menus that are open now, each beside the one before it.
+let levels = [];
 async function drawTrail() {
   const v = current(),
     turn = ++trailTurn;
@@ -300,9 +313,19 @@ async function drawTrail() {
   if (turn !== trailTurn || v !== current()) return;
   trail.hidden = !!r.error;
   if (r.error) return;
+  hideSteps();
   const crumb = (label, list, title) => {
-    const b = button(label, () => openSteps(b, list), null, title);
+    const b = button(label, () => pressStep(b, list), null, title);
     b.setAttribute("aria-haspopup", "true");
+    b.setAttribute("aria-expanded", "false");
+    // Only a mouse that moves: a page that is scrolled under it opens nothing.
+    b.addEventListener("pointermove", (e) => {
+      if (e.movementX || e.movementY) overStep(b, list, e);
+    });
+    b.addEventListener("pointerleave", () => {
+      clearTimeout(stepTimer);
+      stepShut = null;
+    });
     if (trail.children.length) trail.append(node("i", "›"));
     trail.append(b);
   };
@@ -313,111 +336,216 @@ async function drawTrail() {
     crumb(name, () => shelfSteps(up, name, i), "מדפים וספרים ליד ״" + name + "״");
   });
   const [bid, title] = r.book;
+  trailPath = [...cats.map((c) => c[1]), title];
   crumb(title, () => shelfSteps(cats.at(-1)?.[0] ?? null, title), "ספרים אחרים באותו מדף");
   for (const [key, text, , up] of r.heads)
     crumb(text, () => headSteps(bid, up, key), "כותרות נוספות ליד ״" + text + "״");
   trail.append(button("", () => aboutBook(bid), "help", "על הספר ועל המחבר"));
 }
-const steppedInto = (cat) => async () => shelfSteps(cat);
 async function shelfSteps(cat, now) {
-  const r = await call("browse", { cat });
+  const r = await call("browse", { cat }),
+    here = (t) => (now == null ? trailPath.includes(t) : t === now);
   if (r.error) return [];
   return [
-    ...r.cats.map(([k, t]) => ({ text: t, into: steppedInto(k), now: t === now })),
-    ...r.books.map(([k, t]) => ({ text: t, now: t === now, go: (e) => openPlace("מקור::#" + k + "#" + t + "::0", e) })),
+    ...r.cats.map(([k, t]) => ({ text: t, into: () => shelfSteps(k), now: here(t) })),
+    ...r.books.map(([k, t]) => ({ text: t, now: here(t), go: (e) => openPlace("מקור::#" + k + "#" + t + "::0", e) })),
   ];
 }
 async function headSteps(bid, parent, now) {
   const r = await call("headings", { bid, parent });
-  return (r.rows || []).map(([key, text, query]) => ({
+  return (r.rows || []).map(([key, text, query, deeper]) => ({
     text,
     now: key === now,
     go: (e) => openPlace(query, e),
+    into: deeper ? () => headSteps(bid, key) : null,
   }));
 }
 function hideSteps() {
+  clearTimeout(stepTimer);
+  clearTimeout(leaveTimer);
   steps.hidden = true;
+  steps.replaceChildren();
+  levels = [];
+  stepsHeld = false;
   stepFrom?.setAttribute("aria-expanded", "false");
   stepFrom = null;
 }
-async function openSteps(from, list) {
-  if (stepFrom === from) return hideSteps();
+function shutSteps() {
+  const from = stepFrom;
+  hideSteps();
+  stepShut = from?.matches(":hover") ? from : null;
+}
+function overStep(from, list, e) {
+  if (!prefs.trailHover || e.pointerType === "touch" || e.buttons) return;
+  clearTimeout(leaveTimer);
+  if (stepFrom === from || stepShut === from || !menu.hidden || Date.now() < stepsQuiet) return;
+  clearTimeout(stepTimer);
+  // With one list open the next one comes at once, as along a menu bar.
+  stepTimer = setTimeout(() => openSteps(from, list, stepsHeld), stepFrom ? 60 : 250);
+}
+function pressStep(from, list) {
+  clearTimeout(stepTimer);
+  if (stepFrom === from && stepsHeld) return shutSteps();
+  if (stepFrom !== from || !levels.length) return openSteps(from, list, true);
+  // The mouse has opened it already. The press makes it stay.
+  stepsHeld = true;
+  enterLevel(levels[0]);
+}
+async function openSteps(from, list, held) {
   hideSteps();
   hideMenu();
   stepFrom = from;
+  stepsHeld = held;
   from.setAttribute("aria-expanded", "true");
-  const field = node("input"),
-    box = node("div", "", "stepList");
-  field.placeholder = "סינון";
-  field.setAttribute("aria-label", "סינון הרשימה");
-  field.maxLength = 60;
-  steps.replaceChildren(field, box);
-  let all = [];
-  const back = [];
+  const level = await addLevel(0, list, from);
+  if (level && stepsHeld) enterLevel(level);
+}
+// The list or its filter gets the keyboard.
+function enterLevel(level) {
+  (level.field || level.box.querySelector(".chosen") || level.box.querySelector("button"))?.focus({ preventScroll: true });
+}
+function cutLevels(n) {
+  // A list that is still being read does not open after this.
+  levelTurn++;
+  for (const x of levels.splice(n)) x.panel.remove();
+  levels[n - 1]?.box.querySelector(".open")?.classList.remove("open");
+}
+let levelTurn = 0;
+async function addLevel(n, list, opener) {
+  const from = stepFrom;
+  cutLevels(n);
+  const turn = ++levelTurn;
+  if (n) opener.classList.add("open");
+  const all = await list();
+  if (stepFrom !== from || turn !== levelTurn || !opener.isConnected) return null;
+  const panel = node("div", "", "stepPanel"),
+    box = node("div", "", "stepList"),
+    field = all.length > 12 ? node("input") : null,
+    level = { panel, box, field, opener };
   const draw = () => {
-    const want = fold(field.value);
-    const rows = all.filter((x) => !want || fold(x.text).includes(want));
+    const want = field ? fold(field.value) : "",
+      rows = all.filter((x) => !want || fold(x.text).includes(want));
+    cutLevels(n + 1);
     box.replaceChildren(
-      ...rows.slice(0, 600).map((x) => {
-        const b = button(x.text, async (e) => {
-          if (!x.into) {
-            hideSteps();
-            return x.go(e);
-          }
-          back.push(all);
-          await load(x.into);
-        });
-        if (x.into) b.append(node("small", "‹"));
-        b.classList.toggle("chosen", !!x.now);
-        return b;
-      }),
+      ...rows.slice(0, 600).map((x) => stepRow(x, n)),
       ...(rows.length > 600 ? [node("small", "ועוד " + (rows.length - 600) + ". אפשר לסנן למעלה")] : []),
       ...(rows.length ? [] : [node("small", "אין כאן פריט כזה")]),
     );
-    if (back.length)
-      box.prepend(
-        button("חזרה", () => {
-          all = back.pop();
-          field.value = "";
-          draw();
-        }, "right"),
-      );
   };
-  const load = async (get) => {
-    const got = await get();
-    if (stepFrom !== from) return;
-    all = got;
-    field.value = "";
-    draw();
-    const spot = from.getBoundingClientRect();
-    steps.hidden = false;
-    steps.style.left = Math.max(6, Math.min(innerWidth - steps.offsetWidth - 6, spot.right - steps.offsetWidth)) + "px";
-    steps.style.top = Math.max(6, Math.min(innerHeight - steps.offsetHeight - 6, spot.bottom + 4)) + "px";
-    box.querySelector(".chosen")?.scrollIntoView({ block: "center" });
-    field.focus({ preventScroll: true });
-  };
-  field.oninput = draw;
-  steps.onkeydown = (e) => {
-    const rows = [...box.querySelectorAll("button")],
-      i = rows.indexOf(document.activeElement),
-      d = { ArrowDown: 1, ArrowUp: -1 }[e.key];
-    e.stopPropagation();
-    if (e.key === "Escape") {
-      e.preventDefault();
-      from.focus({ preventScroll: true });
-      hideSteps();
-    } else if (d) {
-      e.preventDefault();
-      if (i < 0 && d > 0) (box.querySelector(".chosen") || rows[0])?.focus();
-      else if (i + d < 0) field.focus();
-      else rows[i + d]?.focus();
-    } else if (e.key === "Enter" && document.activeElement === field) {
-      e.preventDefault();
-      rows[back.length && rows.length > 1 ? 1 : 0]?.click();
-    }
-  };
-  await load(list);
+  if (field) {
+    field.placeholder = "סינון";
+    field.setAttribute("aria-label", "סינון הרשימה");
+    field.maxLength = 60;
+    // Who stands here is about to type, and the mouse does not take it away.
+    field.onfocus = () => (stepsHeld = true);
+    field.oninput = draw;
+    panel.append(field);
+  }
+  panel.append(box);
+  panel.onkeydown = (e) => stepKeys(e, n);
+  levels[n] = level;
+  steps.append(panel);
+  steps.hidden = false;
+  draw();
+  placeLevel(n);
+  const here = box.querySelector(".chosen");
+  if (here) box.scrollTop = here.offsetTop - box.offsetTop - (box.clientHeight - here.offsetHeight) / 2;
+  return level;
 }
+function stepRow(x, n) {
+  const enter = async (keys) => {
+    clearTimeout(stepTimer);
+    let next = b.classList.contains("open") && levels[n + 1];
+    if (!next) next = await addLevel(n + 1, x.into, b);
+    if (next && keys) enterLevel(next);
+  };
+  const b = button(x.text, (e) => {
+    if (!x.go) {
+      stepsHeld = true;
+      return enter(!e.detail);
+    }
+    hideSteps();
+    // The mouse stands where the list was, and nothing is to open under it.
+    stepsQuiet = Date.now() + 700;
+    return x.go(e);
+  });
+  if (x.into) {
+    b.append(node("small", "", "stepArrow"));
+    b.setAttribute("aria-haspopup", "true");
+    b.enter = enter;
+  }
+  b.classList.toggle("chosen", !!x.now);
+  // Counted from a movement on the row: one that a list opened over, under a
+  // mouse at rest, opens nothing.
+  let over = false;
+  b.addEventListener("pointerleave", () => (over = false));
+  b.addEventListener("pointermove", (e) => {
+    if (over || !prefs.trailHover || e.pointerType === "touch" || !(e.movementX || e.movementY)) return;
+    over = true;
+    clearTimeout(stepTimer);
+    // A short wait, so that the way to the next list may pass over other rows.
+    stepTimer = setTimeout(() => {
+      if (!b.isConnected || b.classList.contains("open")) return;
+      if (x.into) enter(false);
+      else cutLevels(n + 1);
+    }, 220);
+  });
+  return b;
+}
+// The first list is under its step, and each one after it at the left of its
+// row. Where there is no room it goes to the right.
+function placeLevel(n) {
+  const { panel, opener } = levels[n],
+    at = opener.getBoundingClientRect(),
+    w = panel.offsetWidth,
+    h = panel.offsetHeight;
+  let left = at.right - w,
+    top = at.bottom + 2;
+  if (n) {
+    const beside = levels[n - 1].panel.getBoundingClientRect();
+    left = beside.left - w + 3;
+    if (left < 6 && beside.right + w - 3 <= innerWidth - 6) left = beside.right - 3;
+    top = at.top - 3;
+  }
+  panel.style.left = Math.max(6, Math.min(innerWidth - w - 6, left)) + "px";
+  panel.style.top = Math.max(6, Math.min(innerHeight - h - 6, top)) + "px";
+}
+function stepKeys(e, n) {
+  const { box, field, opener } = levels[n],
+    rows = [...box.querySelectorAll("button")],
+    on = document.activeElement,
+    i = rows.indexOf(on),
+    d = { ArrowDown: 1, ArrowUp: -1 }[e.key];
+  e.stopPropagation();
+  if (e.key === "Escape" || (e.key === "ArrowRight" && n && (on !== field || !field.value))) {
+    e.preventDefault();
+    opener.focus({ preventScroll: true });
+    if (n) cutLevels(n);
+    else shutSteps();
+  } else if (d) {
+    e.preventDefault();
+    if (i < 0 && d > 0) (box.querySelector(".chosen") || rows[0])?.focus();
+    else if (i + d < 0) field?.focus();
+    else rows[i + d]?.focus();
+  } else if (e.key === "ArrowLeft" && on.enter) {
+    e.preventDefault();
+    on.enter(true);
+  } else if (e.key === "Enter" && on === field) {
+    e.preventDefault();
+    rows[0]?.click();
+  }
+}
+steps.addEventListener("pointerover", (e) => {
+  clearTimeout(leaveTimer);
+  // Inside a list, the way to it is over: the row that opened it stays.
+  if (!e.target.closest?.(".stepList button")) clearTimeout(stepTimer);
+});
+for (const part of [steps, trail])
+  part.addEventListener("pointerleave", (e) => {
+    if (e.pointerType === "touch" || !stepFrom || stepsHeld) return;
+    clearTimeout(leaveTimer);
+    leaveTimer = setTimeout(() => !stepsHeld && hideSteps(), 450);
+  });
 document.addEventListener("pointerdown", (e) => {
   if (!steps.contains(e.target) && !trail.contains(e.target)) hideSteps();
 });
@@ -784,8 +912,8 @@ function referenceTools(box, r, v) {
     found.back = () => openRef(v.q, !tabs.some((t) => t.data.label === v.label));
     openFound(found, 0, { target: walkAll, detail: 1 });
   }, "left", "פתיחת ההפניות זו אחר זו. F3 עובר לבאה");
-  row.append(field, count);
-  const tools = node("div", "", "row foundTools");
-  tools.append(texts, walkAll);
+  const tools = node("div", "", "row refTools");
+  tools.append(texts, walkAll, node("span", "", "grow"), count);
+  row.append(field);
   box.prepend(row, tools);
 }

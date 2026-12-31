@@ -20,6 +20,7 @@ const COMMANDS = [
   { id: "toWindow", label: "העברת הלשונית לחלון נפרד", source: true, run: () => toWindow(active) },
   { id: "legend", label: "מקרא הציונים", source: true, run: () => legend() },
   { id: "markers", bound: true, label: "הסתרת הציונים והצגתם", keys: "F9", source: true, run: () => setMarkers(prefs.markers === "off" ? "native" : "off") },
+  { id: "openingMarks", label: "קו כחול מתחת למילים שיש עליהן פירוש: הצגה והסתרה", source: true, run: () => toggleOpenings() },
   { id: "togglePoints", bound: true, label: "ניקוד", keys: "F6", source: true, run: () => togglePoints() },
   { id: "find", bound: true, label: "חיפוש בטקסט", keys: "Ctrl+F", source: true, run: () => id("find").click() },
   { id: "copy", label: "העתקה עם מראה מקום", source: true, run: () => id("copy").click() },

@@ -1953,6 +1953,90 @@ body.comparing #spread .study.collapsed {
 .refItem > summary {
   cursor: pointer;
 }
+/* The cross references: a quiet list, with no boxes. The kind is a small
+   heading with its count, and each reference is one line under it. */
+:is(#panel, .sideBody) .refKind {
+  padding: 0;
+  border: 0;
+}
+:is(#panel, .sideBody) .refKind > summary {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-top: 10px;
+  padding: 2px 2px 3px;
+  color: var(--accent);
+  font-size: 14px;
+  font-weight: 700;
+  list-style: none;
+  background: none;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+}
+.refKind > summary small {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 400;
+}
+.refKind > summary::after {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border: solid var(--muted);
+  border-width: 0 0 1.5px 1.5px;
+  transform: rotate(45deg);
+  margin-inline: auto 5px;
+}
+.refKind[open] > summary::after {
+  transform: rotate(-45deg) translate(2px, -2px);
+}
+:is(#panel, .sideBody) .refKind .refItem {
+  margin: 0;
+}
+:is(#panel, .sideBody) .refKind .refItem > summary {
+  padding: 4px 8px;
+  font-size: 15px;
+  font-weight: 400;
+  line-height: 1.35;
+  list-style: none;
+  background: none;
+  border-radius: 4px;
+}
+.refKind summary::-webkit-details-marker {
+  display: none;
+}
+.refItem > summary b {
+  font-weight: 600;
+}
+.refItem > summary span {
+  color: var(--muted);
+}
+:is(#panel, .sideBody) .refKind .refItem > summary:hover {
+  background: var(--soft);
+}
+/* What was opened hangs from a thin line at its right. */
+.refKind .refItem[open] {
+  margin-bottom: 8px;
+  border-inline-start: 2px solid var(--gold);
+}
+.refKind .refItem > p {
+  margin: 2px 10px 4px;
+}
+:is(#panel, .sideBody) .refTools {
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+:is(#panel, .sideBody) .refTools button {
+  padding: 3px 7px;
+  color: var(--muted);
+  font-size: 13px;
+}
+.refTools svg {
+  width: 14px;
+  height: 14px;
+}
 .result {
   display: block;
   width: 100%;
@@ -3184,42 +3268,61 @@ body:has(#walk:not([hidden])) #toast {
 .focus #trail {
   display: none;
 }
-#steps {
+/* Menus one beside the other, in the manner of Windows XP. */
+.stepPanel {
   position: fixed;
   z-index: 31;
   display: flex;
   flex-direction: column;
-  width: 290px;
-  max-height: min(60vh, 460px);
-  padding: 7px;
+  width: max-content;
+  min-width: 170px;
+  max-width: min(330px, calc(100vw - 12px));
+  max-height: min(72vh, 560px);
+  padding: 2px;
   background: var(--paper);
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  box-shadow: 0 12px 36px #0a20332b;
+  border: 1px solid color-mix(in srgb, var(--muted) 60%, var(--paper));
+  box-shadow: 3px 3px 4px #0005;
+  font: 14px/1.35 "Segoe UI", Tahoma, Arial, sans-serif;
 }
-#steps input {
+.stepPanel input {
   flex: none;
-  padding: 4px 9px;
+  margin: 2px 2px 4px;
+  padding: 3px 7px;
   font-size: 14px;
+  border: 1px solid var(--line);
+  border-radius: 0;
 }
 .stepList {
   flex: 1;
   overflow: auto;
-  margin-top: 5px;
 }
 .stepList button {
   display: flex;
   justify-content: space-between;
+  gap: 18px;
   width: 100%;
-  padding: 4px 9px;
+  padding: 3px 18px 3px 8px;
   font-size: 14px;
   text-align: start;
   white-space: normal;
+  border-radius: 0;
 }
 .stepList .chosen {
-  color: var(--accent);
-  background: var(--soft);
-  font-weight: 600;
+  font-weight: 700;
+}
+.stepList button:is(:hover, :focus, .open) {
+  color: var(--pressInk);
+  background: var(--press);
+  outline: 0;
+}
+.stepArrow {
+  flex: none;
+  width: 0;
+  height: 0;
+  align-self: center;
+  color: inherit;
+  border-block: 4px solid transparent;
+  border-inline-start: 5px solid currentColor;
 }
 .stepList > small {
   display: block;
@@ -3399,18 +3502,34 @@ body:has(#walk:not([hidden])) #toast {
     grid-template-columns: minmax(0, 1fr) 15px minmax(0, 1fr);
   }
 }
-.columns article h2,
-.columnsHead {
+.columns article h2 {
   background: color-mix(in srgb, var(--gold) 30%, var(--paper));
   border-radius: 6px;
   padding: 2px 10px;
   text-align: center;
 }
+/* One low line, without a colour of its own: the name of the source already
+   stands large over the source. */
 .columnsHead {
   display: flex;
   align-items: center;
   gap: 6px;
-  margin-bottom: 6px;
+  margin-bottom: 4px;
+  border-bottom: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.4;
+}
+.columnsHead strong {
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.columnsHead button {
+  flex: none;
+  padding: 1px 6px;
+  font-size: 13px;
 }
 .columnsHead[hidden] {
   display: none;
@@ -3439,6 +3558,25 @@ body:has(#walk:not([hidden])) #toast {
 :is(.gloss, .linkedItem, .studyList, #pairBody) .opening[data-dash]::after {
   content: " –";
   font-weight: normal;
+}
+.hitBar {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin: 2px 0 4px;
+  color: var(--muted);
+  font-size: 13px;
+}
+.hitBar button {
+  padding: 2px 8px;
+}
+::highlight(hit) {
+  color: #1c1a17;
+  background-color: #ffe98a;
+}
+::highlight(hitHere) {
+  color: #1c1a17;
+  background-color: #ffa94d;
 }
 ::highlight(commented) {
   color: var(--accent);
@@ -3639,17 +3777,170 @@ body[data-shell="classic"].barNames #bar .barName {
   color: var(--muted, inherit);
   opacity: 0.8;
 }
-:is(#panel, .sideBody) .noteForm.wide textarea {
-  width: 100%;
-  min-height: 58vh;
-  padding: 14px 18px;
-  font-family: var(--font);
-  font-size: var(--size);
-  line-height: 1.7;
-  resize: vertical;
+/* The window: a page as in a word processor. The name and the buttons are low
+   lines over it and under it, and the page itself scrolls. */
+dialog.writing[open] {
+  display: flex;
+  flex-direction: column;
+  width: min(1100px, 96vw);
+  height: 94vh;
+  max-height: 94vh;
+  overflow: hidden;
 }
-dialog.writing {
-  width: min(1100px, 94vw);
+dialog.writing > .row {
+  flex: none;
+  padding: 5px 16px;
+}
+dialog.writing > .row h2 {
+  overflow: hidden;
+  margin: 0;
+  font-size: 16px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+dialog.writing #panel {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  padding: 0;
+}
+.noteForm.wide {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 0;
+  min-height: 0;
+  margin: 0;
+}
+#panel .noteForm.wide > :not(.noteField) {
+  flex: none;
+  margin: 0;
+  padding: 4px 16px;
+}
+/* Many sources scroll in their place, and the buttons stay in the window. */
+#panel .noteForm.wide > .noteRefs {
+  max-height: 20vh;
+  overflow: auto;
+}
+#panel .noteForm.wide > .noteRefs:empty {
+  padding: 0;
+}
+.noteForm.wide > .noteWords {
+  max-height: 3.4em;
+  color: var(--muted);
+  font-size: 14px;
+}
+#panel .noteForm.wide > .row:not(.richTools) {
+  border: 0;
+}
+/* The field itself, in the pane and in the window. */
+.noteField {
+  box-sizing: border-box;
+}
+div.noteField {
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  cursor: text;
+}
+:is(#panel, .sideBody) div.noteField {
+  min-height: 150px;
+  max-height: 56vh;
+  padding: 12px;
+  font:
+    17px/1.6 var(--font),
+    "Times New Roman",
+    serif;
+  color: var(--ink);
+  background: var(--soft);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+:is(#panel, .sideBody) .noteForm.wide div.noteField {
+  flex: 1;
+  min-height: 0;
+  max-height: none;
+  padding: 34px max(28px, calc(50% - 400px)) 60px;
+  font-size: max(18px, var(--size));
+  line-height: 1.75;
+  background: var(--paper);
+  border-width: 1px 0;
+  border-radius: 0;
+  outline: 0;
+}
+div.noteField.empty::before {
+  content: attr(data-placeholder);
+  float: inline-start;
+  height: 0;
+  color: var(--muted);
+  opacity: 0.75;
+  pointer-events: none;
+}
+.richTools {
+  user-select: none;
+  flex-wrap: wrap;
+  gap: 2px;
+}
+:is(#panel, .sideBody) .richTools button {
+  min-width: 30px;
+  padding: 3px 8px;
+  font-size: 15px;
+  border-radius: 4px;
+}
+.richTools button.chosen {
+  color: var(--accent);
+  background: var(--soft);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+.richTools .bar {
+  width: 1px;
+  height: 18px;
+  margin: 0 5px;
+  background: var(--line);
+}
+.richTools svg {
+  width: 16px;
+  height: 16px;
+}
+.richText :is(ol, ul) {
+  margin: 0;
+  padding-inline-start: 2em;
+}
+.richText ol,
+.richText :is(ol, ul) :is(ol, ul) ol {
+  list-style-type: hebrew;
+}
+.richText :is(ol, ul) ol,
+.richText :is(ol, ul) :is(ol, ul) :is(ol, ul) ol,
+.richText.richText.richText.richText.richText ol[data-t="1"] {
+  list-style-type: decimal;
+}
+.richText :is(ol, ul) :is(ol, ul) :is(ol, ul) :is(ol, ul) ol,
+.richText.richText.richText.richText.richText ol[data-t="a"] {
+  list-style-type: hebrew;
+}
+.richText ul {
+  list-style-type: disc;
+}
+:is(.richText, .paper, #sheet) mark,
+.inkSample {
+  color: #1c1a17;
+  background: #fff08a;
+}
+/* In the field the colour stands in the words themselves. Were it also here,
+   the browser would take it off words that are pasted, as said twice. */
+.richText span[style*="background"] {
+  color: #1c1a17;
+}
+#sheet mark {
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
+}
+.listLine .listMark {
+  display: inline-block;
+  min-width: 1.6em;
+  margin-inline-start: -1.6em;
 }
 
 /* The sources named in a note, with a press to open or quote them. */
@@ -3675,18 +3966,16 @@ dialog.writing {
   font-size: 12px;
 }
 /* A white page to write on (setting notePaper). */
-body.notePaper :is(#panel, .sideBody) .noteForm textarea {
+body.notePaper :is(#panel, .sideBody) .noteForm .noteField {
   background: #fffefa;
   color: #1c1a17;
   font-family: var(--font);
   border-color: #e4ddd0;
   box-shadow: 0 1px 4px #0000001f;
 }
-body.notePaper :is(#panel, .sideBody) .noteForm.wide textarea {
-  max-width: 860px;
-  margin-inline: auto;
-  padding: 36px 52px;
-  line-height: 1.85;
+body.notePaper :is(#panel, .sideBody) .noteForm.wide .noteField {
+  background: #ffffff;
+  box-shadow: none;
 }
 .exportChoices {
   flex-wrap: wrap;
