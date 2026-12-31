@@ -5,7 +5,7 @@ Unicode true
 !include LogicLib.nsh
 ; The version of Cargo.toml. A test checks that the two agree.
 !ifndef VERSION
-  !define VERSION "2.3"
+  !define VERSION "2.4"
 !endif
 !ifndef EXE
   !define EXE "target\release\iyun.exe"

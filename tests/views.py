@@ -69,7 +69,7 @@ def right_menu(page):
     page.evaluate("getSelection().removeAllRanges()")
     right()
     page.locator("#menu button", has_text="הערה על המילים").click()
-    page.wait_for_selector(".noteForm textarea")
+    page.wait_for_selector(".noteForm .noteField")
     assert page.evaluate("!!draft.base.words"), "an action of the menu still has the words"
     page.evaluate("draft=null;dialog.open&&dialog.close();getSelection().removeAllRanges()")
 
@@ -152,12 +152,13 @@ def check(page):
             assert item["height"] < 40 and item["width"] > side["width"], (name, item, side)
     page.locator("#panel .railPlace").first.scroll_into_view_if_needed()
     page.keyboard.press("Escape")
-    # The wide page for writing a note.
+    # The wide page for writing a note, from the usual form.
+    page.evaluate("prefs.noteWindow=false")
     page.keyboard.press("Control+m")
     page.wait_for_selector(".noteTools")
     page.locator(".noteTools button", has_text="כתיבה רחבה").click()
-    page.wait_for_selector("dialog.writing .noteForm.wide textarea")
-    area = page.locator("dialog.writing textarea").bounding_box()
+    page.wait_for_selector("dialog.writing .noteForm.wide .noteField")
+    area = page.locator("dialog.writing .noteField").bounding_box()
     assert area["height"] > 300 and area["width"] > 600, area
     page.evaluate("draft=null;dialog.close()")
     # Continuous text: no frame, bar or underline repeated on every row.

@@ -150,12 +150,20 @@ async function openRelated() {
     return;
   }
   r.kinds.forEach((kind, i) => {
-    let d = node("details", "", "linkedBook");
-    d.append(node("summary", kind.name + " · " + kind.items.length));
+    let d = node("details", "", "linkedBook refKind"),
+      name = node("summary", kind.name);
+    name.append(" ", node("small", String(kind.items.length)));
+    d.append(name);
     d.open = i === 0;
     for (let item of kind.items) {
       let row = node("details", "", "refItem"),
-        head = node("summary", item.ref || item.title);
+        head = node("summary");
+      // The name of the book stands out, and its place comes after it.
+      const book = visibleText(item.title || ""),
+        full = item.ref || book,
+        named = book && full.startsWith(book);
+      head.append(node("b", named ? book : full));
+      if (named && full.length > book.length) head.append(node("span", full.slice(book.length)));
       Object.assign(row.dataset, { q: item.q, bid: item.bid, id: item.id });
       row.append(head);
       row.ontoggle = async (e) => {

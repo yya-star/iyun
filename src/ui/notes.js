@@ -37,7 +37,7 @@ function allNotes() {
   if (kept.length) {
     panel.append(node("h4", "טיוטות שלא נשמרו"));
     for (const [key, d] of kept) {
-      const b = button(d.base.label, () => write({ key, base: { ...d.base }, text: d.text }), "pen", "המשך הכתיבה");
+      const b = button(d.base.label, () => write({ key, base: { ...d.base }, text: d.text, rich: richOf(d) }), "pen", "המשך הכתיבה");
       b.className = "entry noteDraft";
       const item = node("div", "", "sift");
       item.append(b, node("p", d.text.slice(0, 160), "noteBody"));
@@ -100,7 +100,7 @@ function allNotes() {
         w.title = n.words;
         item.append(w);
       }
-      item.append(node("p", n.text, "noteBody"));
+      item.append(noteBody(n));
       panel.append(item);
     }
   }
@@ -123,7 +123,7 @@ async function openNote(n, e) {
 }
 function editKey(key) {
   const n = prefs.notes[key];
-  if (n) write({ key, base: { ...n }, text: n.text });
+  if (n) write({ key, base: { ...n }, text: n.text, rich: richOf(n) });
 }
 async function editNote(lid = null, pick = null) {
   if (typeof lid !== "number") lid = null;
@@ -219,7 +219,19 @@ function noteOnPart() {
   editNote(v.ids[i < 0 ? 0 : i]);
 }
 function dirty() {
-  return !!draft && draft.text.trim() !== (prefs.notes[draft.key]?.text || "");
+  if (!draft) return false;
+  const saved = prefs.notes[draft.key];
+  return draft.text.trim() !== (saved?.text || "") || !sameRich(richOf(draft), richOf(saved));
+}
+// The event of a dialog that closes comes late, and another note may be open in
+// it by then. It is then not for that note, which goes on waiting for its own.
+function whenClosed(run) {
+  const heard = () => {
+    if (dialog.open) return;
+    dialog.removeEventListener("close", heard);
+    run();
+  };
+  dialog.addEventListener("close", heard);
 }
 async function write(next) {
   // Another note that was begun is not lost.
@@ -237,41 +249,53 @@ async function write(next) {
     }
   }
   if (draft?.key !== next.key || !dirty()) {
+    delete next.base.rich;
     next.original = prefs.notes[next.key]?.text;
+    next.look = richOf(prefs.notes[next.key]);
     // A draft that was kept and never saved comes back.
     const kept = prefs.noteDrafts?.[next.key];
-    if (kept && kept.text.trim() !== (next.original || "")) {
+    if (kept && (kept.text.trim() !== (next.original || "") || !sameRich(richOf(kept), next.look))) {
       next.text = kept.text;
+      next.rich = richOf(kept);
       next.restored = kept.at;
     }
     draft = next;
   }
-  if (railsOn()) allNotes();
+  // The window for writing (setting noteWindow), or the pane beside the text.
+  const page = prefs.noteRoom && prefs.noteWindow;
+  if (railsOn() && !page) allNotes();
   else {
-    modal("הערה אישית");
-    panel.append(noteForm());
+    if (page) writingPage();
+    else {
+      modal("הערה אישית");
+      panel.append(noteForm());
+    }
     const mine = draft;
     mine.aside = false;
     // Closed with Escape or the X: what was written is neither saved over the
     // note nor thrown away.
-    dialog.addEventListener(
-      "close",
-      () => {
-        if (draft !== mine || !dirty()) return;
-        mine.aside = true;
-        if (mine.text.trim()) {
-          keepDraft(mine);
-          notice("ההערה לא נשמרה. מה שנכתב מחכה כטיוטה");
-        }
-      },
-      { once: true },
-    );
+    whenClosed(() => {
+      if (draft !== mine || mine.moving || !dirty()) return;
+      mine.aside = true;
+      if (mine.text.trim()) {
+        keepDraft(mine);
+        notice("ההערה לא נשמרה. מה שנכתב מחכה כטיוטה");
+      }
+    });
   }
-  (railsOn() ? sides[sideOf("notes")].body : panel).querySelector("textarea")?.focus();
+  focusNote(railsOn() && !page ? sides[sideOf("notes")].body : panel);
+}
+function focusNote(box) {
+  const area = box.querySelector(".noteField");
+  if (!area) return;
+  area.focus();
+  if (area.toEnd) area.toEnd();
 }
 function noteForm(wide = false) {
   const form = node("div", "", "noteForm" + (wide ? " wide" : "")),
-    area = node("textarea"),
+    // With the tools for writing the words may have a look (note-editor.js). A
+    // note that has one keeps it also without them.
+    area = prefs.noteRoom || richOf(draft) ? richField() : node("textarea", "", "noteField"),
     old = !!prefs.notes[draft.key],
     row = node("div", "", "row"),
     warning = node(
@@ -280,12 +304,20 @@ function noteForm(wide = false) {
         ? "Ctrl+Enter שומר. ההערה נשמרת במחשב זה."
         : "ההערה נשמרת במחשב זה. סימון מילים לפני פתיחת ההערה משייך אותה אליהן, ולחיצה על שורה משייכת אותה לשורה.",
     );
-  area.maxLength = prefs.noteRoom ? 20000 : 4000;
-  area.value = draft.text;
-  area.placeholder = "שאלה לחזרה או הערה על הקטע…";
+  if (area.toEnd) {
+    const rich = richOf(draft);
+    if (rich) area.rich = rich;
+    else area.value = draft.text;
+    area.dataset.placeholder = "שאלה לחזרה או הערה על הקטע…";
+  } else {
+    area.maxLength = 4000;
+    area.value = draft.text;
+    area.placeholder = "שאלה לחזרה או הערה על הקטע…";
+  }
   area.setAttribute("aria-label", "תוכן ההערה");
   area.oninput = () => {
     draft.text = area.value;
+    draft.rich = area.rich;
     tools?.count();
     tools?.keep();
   };
@@ -327,19 +359,28 @@ function noteForm(wide = false) {
       button("מחיקה", () => {
         if (!confirm("למחוק את ההערה הזאת?")) return;
         draft.text = "";
+        draft.rich = undefined;
         done(true);
       }),
     );
-  form.append(node("strong", draft.base.label));
+  // In the window the name stands over the page already.
+  if (!wide) form.append(node("strong", draft.base.label));
   if (draft.base.words) {
     const w = node("p", prefs.noteRoom ? firstWords(draft.base.words) : draft.base.words, "noteWords");
     w.title = draft.base.words;
     form.append(w);
   }
   const tools = prefs.noteRoom ? writingTools(area, wide) : null;
+  if (area.toEnd) form.append(richTools(area));
   form.append(area);
   if (tools) form.append(tools.refs, tools.row);
-  form.append(warning, row);
+  if (wide) {
+    // One low line at the foot, and all the rest is for writing.
+    row.append(button("שמירה כקובץ Word", () => noteToWord(warning), "copy", "הערה זו לבדה, עם העיצוב והמספור"));
+    warning.textContent = "Ctrl+Enter שומר";
+    row.append(node("span", "", "grow"), warning);
+  } else form.append(warning);
+  form.append(row);
   return form;
 }
 // For writing at length (setting noteRoom): a wide page, the place of the open
@@ -352,11 +393,14 @@ function writingTools(area, wide) {
     count = node("small", "", "noteCount"),
     state = node("small", draft.restored ? "הטיוטה שלא נשמרה חזרה" : "", "noteState"),
     put = (text) => {
+      if (area.put) return area.put(text);
       area.focus();
       area.setRangeText(text, area.selectionStart, area.selectionEnd, "end");
       area.dispatchEvent(new Event("input"));
     };
   if (!wide) row.append(button("כתיבה רחבה", () => noteRoom(), "expand", "דף גדול לכתיבת חידוש"));
+  else if (railsOn())
+    row.append(button("לצד הטקסט", () => besideText(), "book", "המשך הכתיבה בחלונית, כשהמקור לפניך"));
   row.append(
     button("מראה מקום", () => current() && put("(" + current().label + ") "), "book", "הוספת מקומו של המקור הפתוח"),
   );
@@ -446,31 +490,60 @@ function refChip(r, put) {
   );
   return chip;
 }
-function noteRoom() {
-  if (!draft) return;
-  modal(draft.base.label, true);
+// The window for writing: a white page as in a word processor.
+function writingPage() {
+  modal("הערה · " + draft.base.label, true);
   dialog.classList.add("writing");
   panel.append(noteForm(true));
-  const area = panel.querySelector("textarea");
-  area.focus();
-  area.setSelectionRange(area.value.length, area.value.length);
-  dialog.addEventListener(
-    "close",
-    () => {
-      dialog.classList.remove("writing");
-      if (viewing("notes")) allNotes();
-    },
-    { once: true },
-  );
+  whenClosed(() => {
+    dialog.classList.remove("writing");
+    if (viewing("notes")) allNotes();
+  });
+}
+function noteRoom() {
+  if (!draft) return;
+  writingPage();
+  focusNote(panel);
+}
+// From the window to the pane beside the text, with what was written.
+function besideText() {
+  const mine = draft;
+  mine.moving = true;
+  // The window is closed only then, and what it does as it closes comes first.
+  whenClosed(() => {
+    delete mine.moving;
+    allNotes();
+    focusNote(sides[sideOf("notes")].body);
+  });
+  dialog.close();
+}
+async function noteToWord(status) {
+  const n = { text: draft.text, rich: draft.rich },
+    label = draft.base.label;
+  if (!n.text.trim()) return (status.textContent = "אין עדיין מה לשמור");
+  const items = [{ style: "title", text: label, lead: "" }];
+  if (draft.base.words) items.push({ style: "", text: "", lead: closed(firstWords(draft.base.words)) });
+  items.push(...noteLines(n).map((x) => ({ style: "", lead: "", ...x })));
+  const r = await call("word", {
+    items,
+    name: label.replace(/[\\/:*?"<>|]+/g, " ").trim() + ".docx",
+    font: prefs.font,
+    size: Math.round(prefs.size * 0.6),
+    justify: prefs.align === "justify",
+  });
+  status.textContent = r.error ? "השמירה נכשלה. " + r.error : r.saved ? "נשמר: " + r.saved : "";
+  openers(status, r);
 }
 let keeping = 0;
 function keepDraft(editing) {
-  const text = editing.text;
+  const text = editing.text,
+    rich = richOf(editing) || undefined;
   keeping++;
   return persist(() => {
     const drafts = { ...(prefs.noteDrafts || {}) };
-    if (text.trim() && text.trim() !== (prefs.notes[editing.key]?.text || ""))
-      drafts[editing.key] = { text, at: new Date().toISOString(), base: editing.base };
+    const saved = prefs.notes[editing.key];
+    if (text.trim() && (text.trim() !== (saved?.text || "") || !sameRich(rich, richOf(saved))))
+      drafts[editing.key] = { text, rich, at: new Date().toISOString(), base: editing.base };
     else delete drafts[editing.key];
     return { noteDrafts: drafts };
   }).finally(() => keeping--);
@@ -489,14 +562,16 @@ function dropDraft(key) {
 async function saveDraft(explain = false) {
   const editing = draft,
     { key, base } = editing,
-    text = editing.text.trim();
+    text = editing.text.trim(),
+    rich = richOf(editing) || undefined;
   const r = await persist(() => {
-    if (prefs.notes[key]?.text !== editing.original) return null;
+    if (prefs.notes[key]?.text !== editing.original || !sameRich(richOf(prefs.notes[key]), editing.look)) return null;
     const notes = { ...prefs.notes };
     if (text)
       notes[key] = {
         ...base,
         text,
+        rich,
         day: base.day || new Date().toISOString().slice(0, 10),
       };
     else delete notes[key];
@@ -507,8 +582,9 @@ async function saveDraft(explain = false) {
     return explain ? r.error : false;
   }
   editing.original = prefs.notes[key]?.text;
+  editing.look = richOf(prefs.notes[key]);
   dropDraft(key);
-  if (draft !== editing || editing.text.trim() !== text)
+  if (draft !== editing || editing.text.trim() !== text || !sameRich(richOf(editing), rich))
     return explain ? "הטקסט השתנה תוך כדי שמירה, יש לשמור שוב" : false;
   draft = null;
   paintNote();

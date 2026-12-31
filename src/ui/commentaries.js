@@ -15,6 +15,7 @@ function resetPane() {
   id("scope").hidden = true;
   id("filterComments").value = "";
   id("filterComments").hidden = true;
+  markHits("");
   placeFound();
 }
 function initPane(v) {
@@ -525,6 +526,7 @@ async function drawGlosses(v) {
     box.textContent = v.groups.length
       ? "המפרשים שבחרת אינם מקושרים לקטע הזה. אפשר לשנות את הבחירה."
       : "לא נמצאו פירושים מקושרים לקטע הזה במאגר.";
+    markHits(filter);
     return;
   }
   box.textContent = "טוען פירושים…";
@@ -659,6 +661,7 @@ async function drawGlosses(v) {
   belowSource().replaceChildren(under);
   linkOpenings(v, cards);
   columnsHead(v);
+  markHits(filter);
   reading.finish(box, $("section"), filter || v.line != null);
   if (wantedComment != null) {
     goToComment(wantedComment);
@@ -669,6 +672,115 @@ id("filterComments").oninput = () => {
   let v = current();
   if (v?.groups) drawGlosses(v);
 };
+// What was looked for in the comments is marked in them, and there is a way
+// from each place to the next: the arrows, Enter and Shift+Enter.
+let hits = [],
+  hitAt = 0,
+  hitWords = "",
+  // Whether the present place was already brought into view.
+  hitSeen = false,
+  hitMarks = null;
+const hitBar = node("div", "", "hitBar"),
+  hitBack = button("", () => stepHit(-1), "right", "התוצאה הקודמת (Shift+Enter)"),
+  hitCount = node("span"),
+  hitOn = button("", () => stepHit(1), "left", "התוצאה הבאה (Enter)");
+hitCount.setAttribute("role", "status");
+hitBar.append(hitBack, hitCount, hitOn);
+hitBar.hidden = true;
+id("filterComments").after(hitBar);
+function markHits(filter) {
+  hits = [];
+  if (filter !== hitWords) hitAt = 0;
+  hitWords = filter;
+  hitSeen = false;
+  if (filter)
+    for (const p of document.querySelectorAll(":is(#glosses, #belowSource) .gloss > p")) {
+      // As the filter reads the text, and where each of its letters stands. The
+      // places are gathered once for the whole comment, which may be long.
+      const spots = [];
+      let text = "";
+      for (const { n } of bodyNodes(p))
+        for (let k = 0; k < n.length; k++) {
+          const letter = letters(n.data[k]);
+          if (!letter) continue;
+          for (const c of /\s/.test(letter) ? " " : fold(letter)) {
+            spots.push([n, k]);
+            text += c;
+          }
+        }
+      for (let i = text.indexOf(filter); i >= 0; i = text.indexOf(filter, i + filter.length)) {
+        const range = document.createRange(),
+          [last, at] = spots[i + filter.length - 1];
+        let end = at + 1;
+        // The vowels of the last letter belong to it.
+        while (end < last.length && !letters(last.data[end])) end++;
+        range.setStart(...spots[i]);
+        range.setEnd(last, end);
+        hits.push({ p, range });
+      }
+    }
+  hitAt = Math.max(0, Math.min(hitAt, hits.length - 1));
+  countHits();
+  if (!window.Highlight || !CSS.highlights) return;
+  hitMarks = { all: new Highlight(), here: new Highlight() };
+  hits.forEach((h, i) => hitMarks[i === hitAt ? "here" : "all"].add(h.range));
+  // Over the other marks, and the present one over them all.
+  hitMarks.all.priority = 5;
+  hitMarks.here.priority = 6;
+  CSS.highlights.set("hit", hitMarks.all);
+  CSS.highlights.set("hitHere", hitMarks.here);
+}
+function countHits() {
+  hitBar.hidden = !hitWords;
+  hitBack.disabled = hitOn.disabled = !hits.length;
+  hitCount.textContent = hits.length ? "תוצאה " + (hitAt + 1) + " מתוך " + hits.length : "אין תוצאות בלשון הפירושים";
+}
+function stepHit(n) {
+  if (!hits.length) return;
+  // The first press after a search shows the first place, when it is not in
+  // view yet. Only then the next one comes.
+  if (!hitSeen) {
+    hitSeen = true;
+    if (showHit()) return;
+  }
+  const from = hits[hitAt].range;
+  hitAt = (hitAt + n + hits.length) % hits.length;
+  if (hitMarks) {
+    hitMarks.here.delete(from);
+    hitMarks.all.add(from);
+    hitMarks.all.delete(hits[hitAt].range);
+    hitMarks.here.add(hits[hitAt].range);
+  }
+  countHits();
+  showHit();
+}
+// Brings the words into view, and says whether anything had to move. Each box that scrolls does its part, from the
+// commentator to the pane, and the page itself only when that is not enough.
+function showHit() {
+  const { p, range } = hits[hitAt];
+  let moved = false;
+  const middle = (r) => (r.top + r.bottom) / 2;
+  for (let box = p.parentElement; box && box !== document.body; box = box.parentElement) {
+    if (box.scrollHeight <= box.clientHeight + 1 || !/auto|scroll/.test(getComputedStyle(box).overflowY)) continue;
+    const at = range.getBoundingClientRect(),
+      room = box.getBoundingClientRect();
+    if (at.top >= room.top && at.bottom <= room.bottom) continue;
+    box.scrollTop += middle(at) - middle(room);
+    moved = true;
+  }
+  const at = range.getBoundingClientRect(),
+    top = Math.max(0, $("nav")?.getBoundingClientRect().bottom || 0);
+  if (at.top < top || at.bottom > innerHeight - 40) {
+    window.scrollBy(0, middle(at) - innerHeight / 2);
+    moved = true;
+  }
+  return moved;
+}
+id("filterComments").addEventListener("keydown", (e) => {
+  if (e.key !== "Enter") return;
+  e.preventDefault();
+  stepHit(e.shiftKey ? -1 : 1);
+});
 
 
 // The copy button in the heading of a commentator (setting headCopy). It takes

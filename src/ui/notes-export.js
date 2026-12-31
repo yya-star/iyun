@@ -99,9 +99,11 @@ function noteItems(places, apart, lead_ = "all", numbers = false) {
       shown = lead_ === "none" ? "" : lead_ === "opening" ? firstWords(words) : words,
       mark = numbers ? hebrew(++count).replace(/[׳״]/g, "") + "." : "",
       lead = [mark, shown && closed(shown)].filter(Boolean).join(" "),
-      lines = x.n.text.split(/\n+/).filter((s) => s.trim());
-    if (lead && apart) put("", "", lead);
-    lines.forEach((s, i) => put("", s, i || apart ? "" : lead));
+      lines = noteLines(x.n),
+      // A line of a list does not stand after other words.
+      alone = apart || !!lines[0]?.list;
+    if (lead && alone) put("", "", lead);
+    lines.forEach((s, i) => items.push({ style: "", ...s, lead: i || alone ? "" : lead }));
   }
   return items;
 }

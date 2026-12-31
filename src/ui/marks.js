@@ -143,7 +143,12 @@ const markerItems = () => [
       save();
     },
   ]),
+  [(markedOpenings() ? "✓ " : "") + "קו כחול מתחת למילים שיש עליהן פירוש", toggleOpenings],
 ];
+// The blue lines under the opening words of the comments (setting openingMarks).
+function toggleOpenings() {
+  setOption(option("openingMarks"), !markedOpenings());
+}
 dropdown("markers", markerItems);
 function paintPair(v) {
   const body = id("pairBody"),

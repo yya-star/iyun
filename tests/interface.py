@@ -69,7 +69,7 @@ def checks(tmp,scenario,page_file,ipc):
   [c.uncheck() for c in page.locator('#panel input[type=checkbox]').all() if 'פירוש א' not in c.locator('..').inner_text()];page.click('#panel .primary')
   page.wait_for_selector('#commentTabs button:nth-child(2)');assert page.locator('#commentTabs button').count()==2
   page.click('#mode');assert not page.locator('body.side').count()
-  page.click('#note');page.fill('textarea','הערה לבדיקה');page.click('#panel .primary');page.wait_for_selector('#note.marked')
+  page.click('#note');page.fill('.noteField','הערה לבדיקה');page.click('#panel .primary');page.wait_for_selector('#note.marked')
   page.click('#bookmark');page.click('#find');page.fill('#needle','בדיקה');assert page.locator('mark').count()==3
   page.click('#closeFind');page.click('#parent');page.wait_for_selector('#parent',state='hidden')
   page.fill('#q','בק כג:');page.press('#q','Control+Enter');page.wait_for_selector('.tab:nth-child(2)')
