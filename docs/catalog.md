@@ -145,5 +145,5 @@
 | ייצוא הערות מסודר | `noteItems`, `exportForm` | קיים | בחירה: דיבור המתחיל, כל המילים או כלום; מספור באותיות בכל ספר |
 | התאמה אישית של הסרגלים | `arrangeBar`, `arrangeRails`, `barEditor`, `railEditor`, הגדרה `barNames` | קיים | הסרגל העליון בממשק הקלאסי: הסתרה, סדר והוספת כל פקודה. סרגלי הצד: הסתרה, צד וסדר. כפתור המפרשים נשאר בראש הסרגל השמאלי |
 | מדידת 12 לשוניות | `tests/perf.py` | קיים | נמדד ב־Chromium ולא ב־WebView2 עצמו; התוצאות ב־docs/performance.md |
-| סגנון ״שולחן עבודה״ וחלקיו | `SHELLS.desk`, `PARTS`, `dressDesk`, `hueButtons`, `drawDeskStart`, הגדרות `hueIcons`, `workStart`, `denseLists`, `plainControls`, `deskGround` | ניסוי | סגנון רביעי, בנוי על הקלאסי. חמישה חלקים, כל אחד מתג שפועל בכל סגנון, וכל סגנון זוכר את שלו. נבדק בדף המדומה ובצילומי מסך ב־Chromium; לא נבדק בחלון של עיון עצמו |
+| סגנון ״שולחן עבודה״ וחלקיו | `SHELLS.desk`, `PARTS`, `dressDesk`, `hueButtons`, `drawDeskStart`, הגדרות `hueIcons`, `workStart`, `denseLists`, `plainControls`, `deskGround` | קיים | סגנון רביעי, בנוי על הקלאסי. חמישה חלקים, כל אחד מתג שפועל בכל סגנון, וכל סגנון זוכר את שלו. נבדק בדף המדומה ובצילומי מסך ב־Chromium; בחלון של עיון עצמו נוסה ביד בלבד |
 | רישום פקודות אחד | `COMMANDS`, `runCommand`, `keyCommand` | חלקי | רשימת כל הפעולות ו־12 קיצורי מקלדת נבנים ממנו; התפריטים העליונים עדיין בנפרד |
