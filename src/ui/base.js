@@ -182,6 +182,7 @@ let prefs = {
   walk: true,
   preview: true,
   trail: true,
+  trailHover: true,
   week: true,
   abroad: "no",
   mikra: null,
