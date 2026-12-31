@@ -1,0 +1,537 @@
+
+/* The parts of the work desk. Each is a switch of its own (settings: חלקי
+   הסגנון) and a class on the body, so any dress may take some of them. The
+   prefix :not(#x) only lifts a rule over the rules of the dresses. */
+
+/* hueIcons: the tools told apart by colour and shape. Each button keeps its
+   line icon, and this part says which of the two shows. */
+.hue {
+  display: none;
+}
+.hue svg {
+  width: 20px;
+  height: 20px;
+}
+body.hueIcons button > i[data-i]:has(+ .hue) {
+  display: none !important;
+}
+body.hueIcons .hue,
+.deskList .hue {
+  display: inline-flex;
+}
+body.hueIcons button:disabled .hue {
+  filter: grayscale(1);
+}
+body.hueIcons.smallRails .rail .hue svg {
+  width: 17px;
+  height: 17px;
+}
+/* On a dark ground the dark edge of the pictures is lit from behind. */
+body.hueIcons[data-tone="dark"] .hue svg {
+  filter: drop-shadow(0 0 1px #ffffffb0);
+}
+
+/* workStart: the window opens at work. The place field stays in the top bar,
+   and where the home page stood there are two plain lists. */
+body.workStart #hero,
+body.workStart #examples,
+body.workStart #last,
+body.workStart #landing > .row:has(> #guide),
+body.workStart #quick > :not(#daily) {
+  display: none;
+}
+body.workStart[data-shell="classic"]:not(.reading, .focus) #searchDock {
+  display: block;
+}
+body.workStart:not(.reading) main {
+  width: min(980px, calc(100% - 24px));
+}
+body.workStart #landing {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 12px;
+}
+body.workStart:not(#x) #landing > * {
+  margin: 0;
+}
+/* With the field in the top bar, what it recognises stands right under the
+   bar, over the lists, and keeps no row of its own. */
+body.workStart:not(.reading) #info:empty {
+  display: none;
+}
+body.workStart:not(.reading, #x) #info:not(:empty) {
+  position: fixed;
+  top: var(--headH, 64px);
+  right: var(--right, 0);
+  left: var(--left, 0);
+  z-index: 12;
+  min-height: 0;
+  margin: 0;
+  padding: 4px 12px;
+  color: var(--ink);
+  background: var(--soft);
+  border-bottom: 1px solid var(--line);
+  box-shadow: 0 3px 7px #0000002e;
+}
+body.workStart:not(#x) :is(#fresh, #today, #setup) {
+  padding: 5px 10px;
+  font-size: 14px;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 0;
+  box-shadow: none;
+}
+body.workStart:not(#x) #fresh {
+  gap: 10px;
+  background: color-mix(in srgb, #ffe14d 22%, var(--paper));
+}
+body.workStart:not(#x) #today {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 14px;
+}
+body.workStart:not(#x) #today > .row {
+  flex: 1 1 300px;
+  gap: 10px;
+}
+body.workStart:not(#x) #today .aliyot {
+  display: flex;
+  gap: 2px;
+  margin: 0;
+}
+body.workStart:not(#x) #today .aliyot button {
+  padding: 1px 8px;
+  font-size: 13px;
+}
+body.workStart:not(#x) #quick {
+  display: flex;
+  justify-content: flex-start;
+  padding: 0;
+}
+body.workStart:not(#x) #quick #daily {
+  padding: 2px 10px;
+  font-size: 14px;
+}
+body.workStart.noDaily #quick {
+  display: none;
+}
+#deskStart {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 26px;
+  padding: 8px 12px 14px;
+  background: var(--paper);
+  border: 1px solid var(--line);
+}
+.deskList h3 {
+  margin: 0 0 3px;
+  padding: 0 2px 3px;
+  font: 700 13px "Segoe UI", Arial, sans-serif;
+  color: var(--ink);
+  border-bottom: 1px solid var(--line);
+}
+.deskList button {
+  justify-content: flex-start;
+  gap: 7px;
+  width: 100%;
+  padding: 1px 3px;
+  overflow: hidden;
+  font-size: 14px;
+  line-height: 22px;
+  color: var(--ink);
+  text-align: start;
+  border-radius: 0;
+}
+.deskList button:is(:hover, :focus-visible) {
+  color: var(--ink);
+  background: color-mix(in srgb, #3a8ee0 22%, var(--paper));
+}
+.deskList .hue svg {
+  width: 16px;
+  height: 16px;
+}
+.deskNone {
+  margin: 4px 3px;
+  font-size: 13px;
+  color: var(--muted);
+}
+@media (max-width: 620px) {
+  #deskStart {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+}
+
+/* denseLists: the tree of books and the lists at the sides as close rows,
+   with no frame around each one. */
+body.denseLists {
+  --pick: color-mix(in srgb, #3a8ee0 26%, var(--paper));
+  --pickEdge: color-mix(in srgb, #3a8ee0 70%, var(--paper));
+  --folder: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M2.500 6H9.500L11.500 8.500H21.500V19.500H2.500Z' fill='%23f6c62e' stroke='%2327313d' stroke-linejoin='round'/%3E%3C/svg%3E");
+  --volume: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M5 3H19V21H5Z' fill='%232f72c4' stroke='%2327313d' stroke-linejoin='round'/%3E%3Cpath d='M5 3H8.500V21H5Z' fill='%231d4f91' stroke='%2327313d' stroke-linejoin='round'/%3E%3C/svg%3E");
+}
+body.denseLists:not(#x) .sideHead {
+  padding: 2px 8px 2px 4px;
+  font-size: 13px;
+}
+body.denseLists:not(#x) .sideHead button {
+  padding: 2px;
+}
+body.denseLists:not(#x) #booksView {
+  padding-right: 6px;
+}
+body.denseLists:not(#x) :is(#dockFilter, #tocFind) {
+  height: 24px;
+  margin: 3px 0 0 6px;
+  padding: 1px 6px;
+  font-size: 14px;
+  background: var(--paper);
+  border: 1px solid color-mix(in srgb, var(--ink) 42%, var(--paper));
+  border-radius: 0;
+}
+body.denseLists:not(#x) #dockTabs {
+  gap: 0;
+  margin: 5px 0 3px 6px;
+  padding: 0 4px;
+  background: none;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+}
+body.denseLists:not(#x) #dockTabs button {
+  flex: none;
+  margin-bottom: -1px;
+  padding: 1px 10px;
+  font-size: 13px;
+  color: var(--ink);
+  background: none;
+  border: 1px solid transparent;
+  border-bottom: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+body.denseLists:not(#x) #dockTabs .chosen {
+  font-weight: 600;
+  background: var(--paper);
+  border-color: var(--line);
+}
+body.denseLists:not(#x) #dockBody {
+  padding: 0 0 20px 6px;
+  font-size: 14px;
+}
+body.denseLists:not(#x) .sidePane .tree {
+  margin-top: 2px;
+}
+body.denseLists:not(#x) .sidePane .tree details {
+  border: 0;
+}
+body.denseLists:not(#x) .sidePane .tree summary {
+  display: list-item;
+  padding: 0 3px;
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 21px;
+  color: var(--ink);
+  list-style: disclosure-closed inside;
+  background: none;
+  border: 1px solid transparent;
+  border-radius: 0;
+}
+body.denseLists:not(#x) .sidePane .tree details[open] > summary {
+  list-style-type: disclosure-open;
+}
+body.denseLists:not(#x) .sidePane .tree summary::marker {
+  font-size: 11px;
+  color: var(--muted);
+}
+body.denseLists:not(#x) .sidePane .tree summary:before {
+  content: "";
+  display: inline-block;
+  width: 16px;
+  height: 16px;
+  margin-inline-end: 5px;
+  vertical-align: -3px;
+  background: var(--folder) center / contain no-repeat;
+  -webkit-mask: none;
+  mask: none;
+}
+body.denseLists:not(#x) .sidePane .tree .isBook > summary:before {
+  background-image: var(--volume);
+}
+body.denseLists:not(#x) .sidePane .tree summary small {
+  float: left;
+  margin: 0;
+  font-size: 12px;
+  color: var(--muted);
+}
+body.denseLists:not(#x) .sidePane .tree summary:hover {
+  background: color-mix(in srgb, #3a8ee0 12%, var(--paper));
+}
+body.denseLists:not(#x) .sidePane .tree details details {
+  margin: 0 15px 0 0;
+  padding: 0;
+  border: 0;
+}
+body.denseLists:not(#x) .sidePane :is(.treeRows button, .entry) {
+  padding: 0 6px;
+  font-size: 14px;
+  line-height: 21px;
+  border: 1px solid transparent;
+  border-radius: 0;
+}
+body.denseLists:not(#x) .sidePane .treeRows button:hover {
+  color: var(--ink);
+  background: color-mix(in srgb, #3a8ee0 12%, var(--paper));
+}
+body.denseLists:not(#x) .sidePane :is(button.here, .here > summary) {
+  font-weight: 400;
+  color: var(--ink);
+  background: var(--pick);
+  border-color: var(--pickEdge);
+}
+body.denseLists:not(#x) .sideBody {
+  padding: 2px 8px 20px;
+  font-size: 14px;
+}
+body.denseLists:not(#x) .sideBody .row {
+  padding: 1px 0;
+  border-bottom: 0;
+}
+body.denseLists:not(#x) #commentTabs button {
+  padding: 1px 8px;
+  font-size: 13px;
+}
+
+/* plainControls: buttons, fields and the settings as Windows draws them. */
+body.plainControls {
+  --face: color-mix(in srgb, var(--ink) 11%, var(--paper));
+  --rim: color-mix(in srgb, var(--ink) 34%, var(--paper));
+  --field: color-mix(in srgb, var(--ink) 46%, var(--paper));
+  --hot: color-mix(in srgb, #0078d7 16%, var(--paper));
+}
+body.plainControls
+  :is(button, input, select, textarea, form, dialog, article, aside, .tab, .gloss, .rail, #menu, #finder, #today, #fresh, #setup, #toast, .swatch, .plan, .noteForm):not(.cue, .switch) {
+  border-radius: 0 !important;
+}
+body.plainControls:not(#x) :is(.primary, #panel .settingsMain > button, #quick button, .aliyot button, #fresh button:not(:last-child), #finder button:not(#closeFind), #pick) {
+  min-height: 23px;
+  padding: 1px 12px;
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--ink);
+  background: var(--face);
+  border: 1px solid var(--rim);
+  box-shadow: none;
+}
+body.plainControls:not(#x) :is(.primary, #panel .settingsMain > button, #quick button, .aliyot button, #fresh button:not(:last-child), #finder button:not(#closeFind), #pick):hover {
+  background: var(--hot);
+  border-color: #0078d7;
+}
+body.plainControls:not(#x) .primary {
+  border-color: #0078d7;
+  box-shadow: inset 0 0 0 1px #0078d7;
+}
+body.plainControls:not(#x) .primary i {
+  display: none;
+}
+body.plainControls:not(#x) .aliyot button:is(.due, .done) {
+  font-weight: 600;
+  border-color: var(--press);
+}
+body.plainControls:not(#x) #search form {
+  gap: 4px;
+  min-height: 0;
+  padding: 1px 2px 1px 6px;
+  background: var(--paper);
+  border: 1px solid var(--field);
+  box-shadow: none;
+}
+body.plainControls:not(#x) #search form > i svg {
+  width: 16px;
+  height: 16px;
+}
+body.plainControls:not(#x) #search #q {
+  height: 22px;
+  padding: 0 2px;
+  font-size: 14px;
+}
+body.plainControls:not(#x) #search #clear {
+  padding: 2px;
+}
+body.plainControls:not(#x) :is(#panel, .sideBody) :is(select, input:not([type="checkbox"], [type="range"], [type="radio"], [type="color"])) {
+  padding: 2px 6px;
+  font-size: 14px;
+  background: var(--paper);
+  border: 1px solid var(--field);
+}
+body.plainControls:not(#x) #bar select {
+  height: 24px;
+  border-color: var(--field);
+}
+/* A check box where there was a sliding switch. */
+body.plainControls:not(#x) input.switch[type="checkbox"] {
+  appearance: auto;
+  -webkit-appearance: auto;
+  width: 16px;
+  height: 16px;
+  accent-color: #0078d7;
+  background: none;
+  border: 0;
+}
+body.plainControls:not(#x) input.switch[type="checkbox"]:before,
+body.plainControls:not(#x) input.switch[type="checkbox"]:after {
+  content: none;
+}
+/* The library, said in a row of the top bar and not in a pill. */
+body.plainControls:not(#x) #connect {
+  gap: 5px;
+  padding: 1px 6px;
+  font-size: 12px;
+  border: 0;
+}
+body.plainControls:not(#x) #connect b {
+  border-radius: 50% !important;
+}
+/* The settings: a title strip, the pages as a list, each setting in one row. */
+body.plainControls:not(#x) dialog {
+  padding: 0;
+  background: var(--bg);
+  border: 1px solid var(--field);
+  box-shadow: 3px 3px 12px #0006;
+}
+body.plainControls:not(#x) dialog > .row:first-child {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  margin: 0;
+  padding: 3px 10px 3px 4px;
+  background: var(--face);
+  border-bottom: 1px solid var(--rim);
+}
+body.plainControls:not(#x) dialog #title {
+  font: 600 14px "Segoe UI", Arial, sans-serif;
+}
+body.plainControls:not(#x) dialog #close {
+  padding: 3px 9px;
+  border: 0;
+}
+body.plainControls:not(#x) dialog #close:hover {
+  color: #fff;
+  background: #c42b1c;
+}
+body.plainControls:not(#x) #panel {
+  padding: 10px 12px 14px;
+}
+body.plainControls:not(#x) .settingsSide > input {
+  margin-bottom: 6px;
+}
+body.plainControls:not(#x) .settingsTabs {
+  gap: 0;
+  padding: 1px;
+  background: var(--paper);
+  border: 1px solid var(--field);
+}
+body.plainControls:not(#x) .settingsTabs button {
+  justify-content: flex-start;
+  padding: 2px 8px;
+  font-size: 14px;
+  font-weight: 400;
+  color: var(--ink);
+  background: none;
+  border: 0;
+  box-shadow: none;
+}
+body.plainControls:not(#x) .settingsTabs button:hover {
+  background: var(--hot);
+}
+body.plainControls:not(#x) .settingsTabs button[aria-selected="true"] {
+  color: #fff;
+  background: #0078d7;
+}
+body.plainControls:not(#x) .settingsMain h4 {
+  margin: 12px 0 4px;
+  padding-bottom: 2px;
+  font: 600 13px "Segoe UI", Arial, sans-serif;
+  color: var(--ink);
+  border-bottom: 1px solid var(--rim);
+}
+body.plainControls:not(#x) .settingsMain h4:first-child {
+  margin-top: 0;
+}
+body.plainControls:not(#x) #panel label.opt {
+  gap: 10px;
+  min-height: 26px;
+  padding: 2px;
+  border-bottom: 0;
+}
+/* The check box stands first, right beside the name of its setting. */
+body.plainControls:not(#x) :is(#panel, .sideBody) label.opt > input.switch {
+  order: -1;
+  align-self: flex-start;
+  margin: 3px 0 0;
+}
+body.plainControls:not(#x) :is(#panel, .sideBody) label.opt:has(> input.switch) {
+  gap: 7px;
+}
+body.plainControls:not(#x) #panel .opt strong {
+  font-size: 14px;
+  font-weight: 400;
+}
+body.plainControls:not(#x) #panel .opt small {
+  font-size: 12px;
+}
+body.plainControls:not(#x) #panel .opt:hover {
+  background: color-mix(in srgb, var(--ink) 5%, transparent);
+}
+body.plainControls:not(#x) :is(#panel, .sideBody) .shells .plan {
+  padding: 5px 4px;
+  border-width: 1px;
+}
+body.plainControls:not(#x) :is(#panel, .sideBody) .shells .plan[aria-checked="true"] {
+  color: var(--ink);
+  background: var(--hot);
+  border-color: #0078d7;
+  box-shadow: inset 0 0 0 1px #0078d7;
+}
+body.plainControls:not(#x) :is(#panel, .sideBody) .swatch {
+  border-width: 1px;
+}
+
+/* deskGround: a grey desk behind the pages, so that they stand out. */
+body.deskGround {
+  background: color-mix(in srgb, var(--bg) 76%, #4c5560);
+}
+/* The pages fill their room, so that little of the desk shows between them:
+   no margin at the sides, a narrow handle between the source and its
+   commentators, and the commentators down to the foot of the window, also
+   when they have little to say. */
+body.deskGround[data-shell="classic"].reading:not(.focus, [data-density="roomy"]) main {
+  width: 100%;
+}
+body.deskGround.reading.side:not(.focus, .comparing, .columns, [data-density="roomy"]) #spread {
+  grid-template-columns: minmax(0, 1fr) 6px clamp(340px, var(--pane, 46%), calc(100% - 370px));
+}
+body.deskGround.reading.side:not(.focus, .comparing) #spread :is(#commentPane, #foundPane) {
+  top: calc(var(--headH) + var(--navH) + var(--findH));
+  height: calc(100vh - var(--headH) - var(--navH) - var(--findH) - var(--foot));
+  max-height: none;
+}
+body.deskGround.reading.side:not(.focus, .comparing) #spread #glosses:has(.readingBook):not(.whole) {
+  max-height: none;
+}
+body.deskGround[data-tone="dark"] {
+  background: color-mix(in srgb, var(--bg) 55%, #000);
+}
+body.deskGround.reading:not(.focus) :is(article, #commentPane, #parallel, #foundPane),
+body.deskGround :is(#deskStart, #today, #fresh, #setup) {
+  box-shadow: 1px 1px 3px #00000059;
+}
+body.deskGround[data-shell="classic"] :is(article, #commentPane, #parallel, #foundPane) {
+  border: 1px solid color-mix(in srgb, var(--ink) 55%, var(--paper));
+}
+@media print {
+  body.deskGround {
+    background: none;
+  }
+}

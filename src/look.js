@@ -215,6 +215,11 @@ const after = {
   walk: () => drawWalk(),
   trail: () => drawTrail(),
   week: () => drawToday(),
+  dress: () => {
+    latest();
+    placeSides();
+    drawShell();
+  },
 };
 const pick_ = (o) => () => Object.entries(o);
 const OPTIONS = [
@@ -222,6 +227,11 @@ const OPTIONS = [
   ["frame", "look", "מסגרת הדף", "קו עדין, מסגרת כפולה כבספרים, או דף בלי מסגרת", pick_({ line: "קו עדין", double: "מסגרת כפולה", none: "ללא" }), { isNew: 1 }],
   ["texture", "look", "מרקם נייר", "גרעיניות עדינה בערכות קלף, דפוס ישן ואבן ירושלמית", null, { isNew: 1 }],
   ["motion", "look", "מעברים חלקים", "חלוניות ותפריטים נפתחים בתנועה קצרה", null, { isNew: 1 }],
+  ["hueIcons", "look", "סמלים בצבע", "לכל כלי צבע וצורה משלו, בסרגל העליון ובסרגלי הצד", null, { after: "dress", part: 1 }],
+  ["workStart", "look", "פתיחה ישר לעבודה", "שדה מראה המקום קבוע בסרגל העליון, ובמקום דף הבית שתי רשימות: נפתחו לאחרונה ושמורים", null, { after: "dress", part: 1 }],
+  ["denseLists", "look", "רשימות צפופות", "עץ הספרים והרשימות שבצד בשורות צמודות, בלי מסגרת לכל שורה", null, { after: "dress", part: 1 }],
+  ["plainControls", "look", "פקדים רגילים", "כפתורים, שדות וחלון ההגדרות בפינות ישרות, כמו בתוכנות Windows", null, { after: "dress", part: 1 }],
+  ["deskGround", "look", "משטח עבודה אפור", "רקע כהה יותר מאחורי הדפים, כדי שיבלטו", null, { after: "dress", part: 1 }],
   ["auto", "look", "מעבר אוטומטי ליום וללילה", "החלפה בין ערכת היום לערכת הלילה", pick_({ off: "כבוי", windows: "לפי Windows", hours: "לפי שעות" }), { isNew: 1, redraw: 1 }],
   ["font", "text", "גופן המקור", "", () => fonts()],
   ["glossFont", "text", "גופן המפרשים", "למשל כתב רש״י", () => [["", "כמו המקור"], ...fonts()], { isNew: 1 }],
@@ -460,7 +470,7 @@ function settings(tab) {
       return;
     }
     if (settingsTab === "look") {
-      main.append(node("h4", "סגנון הממשק"), shellPicker(draw));
+      main.append(node("h4", "סגנון הממשק"), shellPicker(draw), ...partRows(draw));
       themeRows(main, draw);
     }
     if (settingsTab === "tools") {
@@ -514,7 +524,7 @@ function settings(tab) {
       );
     main.append(
       ...OPTIONS.filter((o) =>
-        settingsTab === "fresh" ? o.isNew && o.key !== "walk" : o.tab === settingsTab,
+        settingsTab === "fresh" ? o.isNew && o.key !== "walk" : o.tab === settingsTab && !o.part,
       ).map((o) => optionRow(o, draw)),
     );
     if (settingsTab === "start") main.append(ownRows());

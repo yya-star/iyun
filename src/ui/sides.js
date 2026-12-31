@@ -39,7 +39,7 @@ function railsOn() {
 // Where the open tabs stand (setting tabsAt): over the text, at the foot of the
 // window, or as a list in a side pane, which needs the strips.
 function tabsAt() {
-  const usual = shellName() === "classic" ? "bottom" : "top",
+  const usual = shellBase() === "classic" ? "bottom" : "top",
     want = prefs.tabsAt;
   if (want === "side") return railsOn() ? "side" : usual;
   return ["top", "bottom"].includes(want) ? want : usual;
