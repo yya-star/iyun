@@ -990,6 +990,25 @@ test("two columns: the heading names the commentators that are shown", async (p)
   await p.settle();
   ok(head().split(" · ")[0].split(", ").length === 2, "two by name: " + head());
 });
+test("the cross references are a list of kinds, each with its count and the name of each book", async (p) => {
+  await p.openRef("יוד קי ג-ה");
+  p.eval("openRelated()");
+  await p.settle();
+  const kind = p.$(".refKind"),
+    items = [...kind.querySelectorAll(".refItem")];
+  ok(items.length, "there are references");
+  eq(kind.querySelector("summary small").textContent, String(items.length), "the count stands by the name of the kind");
+  const name = items[0].querySelector("summary b").textContent;
+  ok(name && items[0].querySelector("summary").textContent.startsWith(name), "the book stands first: " + name);
+  const field = p.$(".siftBox");
+  field.value = name;
+  field.dispatchEvent(new p.w.Event("input", { bubbles: true }));
+  ok(!items[0].hidden, "it is found by its name");
+  field.value = "אין ספר כזה";
+  field.dispatchEvent(new p.w.Event("input", { bubbles: true }));
+  ok(items[0].hidden && kind.hidden, "and a kind with nothing left is not shown");
+}, { sql: "insert into connection_type values(11,'EIN_MISHPAT');insert into link values(1,300,11),(1,4,11);" });
+
 test("the clean reading of the commentaries has a setting", async (p) => {
   await p.openRef("יוד קי ג-ה");
   ok(p.d.body.classList.contains("quietGlosses"), "on by default");

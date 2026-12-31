@@ -897,8 +897,8 @@ function referenceTools(box, r, v) {
     found.back = () => openRef(v.q, !tabs.some((t) => t.data.label === v.label));
     openFound(found, 0, { target: walkAll, detail: 1 });
   }, "left", "פתיחת ההפניות זו אחר זו. F3 עובר לבאה");
-  row.append(field, count);
-  const tools = node("div", "", "row foundTools");
-  tools.append(texts, walkAll);
+  const tools = node("div", "", "row refTools");
+  tools.append(texts, walkAll, node("span", "", "grow"), count);
+  row.append(field);
   box.prepend(row, tools);
 }

@@ -1953,6 +1953,90 @@ body.comparing #spread .study.collapsed {
 .refItem > summary {
   cursor: pointer;
 }
+/* The cross references: a quiet list, with no boxes. The kind is a small
+   heading with its count, and each reference is one line under it. */
+:is(#panel, .sideBody) .refKind {
+  padding: 0;
+  border: 0;
+}
+:is(#panel, .sideBody) .refKind > summary {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-top: 10px;
+  padding: 2px 2px 3px;
+  color: var(--accent);
+  font-size: 14px;
+  font-weight: 700;
+  list-style: none;
+  background: none;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+}
+.refKind > summary small {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 400;
+}
+.refKind > summary::after {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border: solid var(--muted);
+  border-width: 0 0 1.5px 1.5px;
+  transform: rotate(45deg);
+  margin-inline: auto 5px;
+}
+.refKind[open] > summary::after {
+  transform: rotate(-45deg) translate(2px, -2px);
+}
+:is(#panel, .sideBody) .refKind .refItem {
+  margin: 0;
+}
+:is(#panel, .sideBody) .refKind .refItem > summary {
+  padding: 4px 8px;
+  font-size: 15px;
+  font-weight: 400;
+  line-height: 1.35;
+  list-style: none;
+  background: none;
+  border-radius: 4px;
+}
+.refKind summary::-webkit-details-marker {
+  display: none;
+}
+.refItem > summary b {
+  font-weight: 600;
+}
+.refItem > summary span {
+  color: var(--muted);
+}
+:is(#panel, .sideBody) .refKind .refItem > summary:hover {
+  background: var(--soft);
+}
+/* What was opened hangs from a thin line at its right. */
+.refKind .refItem[open] {
+  margin-bottom: 8px;
+  border-inline-start: 2px solid var(--gold);
+}
+.refKind .refItem > p {
+  margin: 2px 10px 4px;
+}
+:is(#panel, .sideBody) .refTools {
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+:is(#panel, .sideBody) .refTools button {
+  padding: 3px 7px;
+  color: var(--muted);
+  font-size: 13px;
+}
+.refTools svg {
+  width: 14px;
+  height: 14px;
+}
 .result {
   display: block;
   width: 100%;
@@ -3235,8 +3319,10 @@ body:has(#walk:not([hidden])) #toast {
   flex: none;
   width: 0;
   height: 0;
+  align-self: center;
+  color: inherit;
   border-block: 4px solid transparent;
-  border-inline-end: 5px solid currentColor;
+  border-inline-start: 5px solid currentColor;
 }
 .stepList > small {
   display: block;
@@ -3416,18 +3502,34 @@ body:has(#walk:not([hidden])) #toast {
     grid-template-columns: minmax(0, 1fr) 15px minmax(0, 1fr);
   }
 }
-.columns article h2,
-.columnsHead {
+.columns article h2 {
   background: color-mix(in srgb, var(--gold) 30%, var(--paper));
   border-radius: 6px;
   padding: 2px 10px;
   text-align: center;
 }
+/* One low line, without a colour of its own: the name of the source already
+   stands large over the source. */
 .columnsHead {
   display: flex;
   align-items: center;
   gap: 6px;
-  margin-bottom: 6px;
+  margin-bottom: 4px;
+  border-bottom: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.4;
+}
+.columnsHead strong {
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.columnsHead button {
+  flex: none;
+  padding: 1px 6px;
+  font-size: 13px;
 }
 .columnsHead[hidden] {
   display: none;
@@ -3456,6 +3558,25 @@ body:has(#walk:not([hidden])) #toast {
 :is(.gloss, .linkedItem, .studyList, #pairBody) .opening[data-dash]::after {
   content: " –";
   font-weight: normal;
+}
+.hitBar {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin: 2px 0 4px;
+  color: var(--muted);
+  font-size: 13px;
+}
+.hitBar button {
+  padding: 2px 8px;
+}
+::highlight(hit) {
+  color: #1c1a17;
+  background-color: #ffe98a;
+}
+::highlight(hitHere) {
+  color: #1c1a17;
+  background-color: #ffa94d;
 }
 ::highlight(commented) {
   color: var(--accent);

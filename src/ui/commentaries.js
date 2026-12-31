@@ -15,6 +15,7 @@ function resetPane() {
   id("scope").hidden = true;
   id("filterComments").value = "";
   id("filterComments").hidden = true;
+  markHits("");
   placeFound();
 }
 function initPane(v) {
@@ -525,6 +526,7 @@ async function drawGlosses(v) {
     box.textContent = v.groups.length
       ? "המפרשים שבחרת אינם מקושרים לקטע הזה. אפשר לשנות את הבחירה."
       : "לא נמצאו פירושים מקושרים לקטע הזה במאגר.";
+    markHits(filter);
     return;
   }
   box.textContent = "טוען פירושים…";
@@ -659,6 +661,7 @@ async function drawGlosses(v) {
   belowSource().replaceChildren(under);
   linkOpenings(v, cards);
   columnsHead(v);
+  markHits(filter);
   reading.finish(box, $("section"), filter || v.line != null);
   if (wantedComment != null) {
     goToComment(wantedComment);
@@ -669,6 +672,83 @@ id("filterComments").oninput = () => {
   let v = current();
   if (v?.groups) drawGlosses(v);
 };
+// What was looked for in the comments is marked in them, and there is a way
+// from each place to the next: the arrows, Enter and Shift+Enter.
+let hits = [],
+  hitAt = 0,
+  hitWords = "";
+const hitBar = node("div", "", "hitBar");
+hitBar.hidden = true;
+id("filterComments").after(hitBar);
+function markHits(filter) {
+  hits = [];
+  if (filter !== hitWords) hitAt = 0;
+  hitWords = filter;
+  if (filter)
+    for (const p of document.querySelectorAll(":is(#glosses, #belowSource) .gloss > p")) {
+      // As the filter reads the text, and where each of its letters stands.
+      const raw = bodyText(p),
+        map = [];
+      let text = "";
+      for (let k = 0; k < raw.length; k++)
+        for (const c of /\s/.test(raw[k]) ? " " : fold(raw[k])) {
+          map.push(k);
+          text += c;
+        }
+      for (let i = text.indexOf(filter); i >= 0; i = text.indexOf(filter, i + filter.length))
+        hits.push({ p, from: map[i], to: map[i + filter.length - 1] + 1 });
+    }
+  hitAt = Math.max(0, Math.min(hitAt, hits.length - 1));
+  paintHits();
+}
+function paintHits() {
+  hitBar.hidden = !hitWords;
+  const back = button("", () => stepHit(-1), "right", "התוצאה הקודמת (Shift+Enter)"),
+    on = button("", () => stepHit(1), "left", "התוצאה הבאה (Enter)");
+  back.disabled = on.disabled = hits.length < 2;
+  const count = node("span", hits.length ? "תוצאה " + (hitAt + 1) + " מתוך " + hits.length : "אין תוצאות בלשון הפירושים");
+  count.setAttribute("role", "status");
+  hitBar.replaceChildren(back, count, on);
+  if (!window.Highlight || !CSS.highlights) return;
+  const all = new Highlight(),
+    here = new Highlight();
+  hits.forEach((h, i) => {
+    h.range = rangeIn(h.p, h.from, h.to);
+    if (h.range) (i === hitAt ? here : all).add(h.range);
+  });
+  // Over the other marks, and the present one over them all.
+  all.priority = 5;
+  here.priority = 6;
+  CSS.highlights.set("hit", all);
+  CSS.highlights.set("hitHere", here);
+}
+function stepHit(n) {
+  if (!hits.length) return;
+  hitAt = (hitAt + n + hits.length) % hits.length;
+  paintHits();
+  showHit();
+}
+// Brings the words into view. Each box that scrolls does its part, from the
+// commentator to the pane, and the page itself only when that is not enough.
+function showHit() {
+  const { p, range } = hits[hitAt];
+  if (!range) return;
+  const middle = (r) => (r.top + r.bottom) / 2;
+  for (let box = p.parentElement; box && box !== document.body; box = box.parentElement) {
+    if (box.scrollHeight <= box.clientHeight + 1 || !/auto|scroll/.test(getComputedStyle(box).overflowY)) continue;
+    const at = range.getBoundingClientRect(),
+      room = box.getBoundingClientRect();
+    if (at.top < room.top + 8 || at.bottom > room.bottom - 8) box.scrollTop += middle(at) - middle(room);
+  }
+  const at = range.getBoundingClientRect(),
+    top = Math.max(0, $("nav")?.getBoundingClientRect().bottom || 0);
+  if (at.top < top || at.bottom > innerHeight - 40) window.scrollBy(0, middle(at) - innerHeight / 2);
+}
+id("filterComments").addEventListener("keydown", (e) => {
+  if (e.key !== "Enter") return;
+  e.preventDefault();
+  stepHit(e.shiftKey ? -1 : 1);
+});
 
 
 // The copy button in the heading of a commentator (setting headCopy). It takes
