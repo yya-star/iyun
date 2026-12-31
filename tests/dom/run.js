@@ -85,7 +85,7 @@ test("a note is written and kept", async (p) => {
   await p.openRef("יוד קי ג-ה");
   p.key("m", { ctrlKey: true });
   await p.settle();
-  const field = p.$(".noteForm textarea");
+  const field = p.$(".noteForm .noteField");
   ok(field, "the note form is open");
   field.value = "הערה לבדיקה";
   field.dispatchEvent(new p.w.Event("input", { bubbles: true }));
@@ -96,7 +96,7 @@ test("a note is written and kept", async (p) => {
   ok(p.$("#note.marked"), "the pencil shows that there is a note");
 });
 
-const noteField = (p) => p.$(".noteForm textarea");
+const noteField = (p) => p.$(".noteForm .noteField");
 const typeNote = (p, text) => {
   noteField(p).value = text;
   noteField(p).dispatchEvent(new p.w.Event("input", { bubbles: true }));
@@ -207,9 +207,11 @@ test("a note goes to print as it was written: vowels and paragraphs", async (p) 
 
 test("writing a long note: place, count, a kept draft, the wide page", async (p) => {
   await p.openRef("יוד קי ג-ה");
+  // In the pane first, and from it to the window.
+  p.eval("prefs.noteWindow=false");
   p.key("m", { ctrlKey: true });
   await p.settle();
-  const field = () => p.$(".noteForm textarea"),
+  const field = () => p.$(".noteForm .noteField"),
     tool = (label) => p.$$(".noteTools button").find((b) => b.textContent.includes(label)),
     typeIn = (text) => {
       field().value = text;
@@ -235,7 +237,7 @@ test("writing a long note: place, count, a kept draft, the wide page", async (p)
   ok(p.$(".noteState").textContent.includes("חזרה"), "and it says that it came back");
   p.click(tool("כתיבה רחבה"));
   await p.settle();
-  ok(p.$("dialog.writing .noteForm.wide textarea"), "the wide page is open");
+  ok(p.$("dialog.writing .noteForm.wide .noteField"), "the wide page is open");
   ok(field().value === text, "with the same text");
   typeIn(text + "\nותירוץ.");
   p.click(".noteForm .primary");
@@ -249,11 +251,61 @@ test("writing a long note: place, count, a kept draft, the wide page", async (p)
   ok(field() && !p.$(".noteTools"), "without the setting the note is as before");
 });
 
+test("a note opens in the window for writing, and its look is kept beside its plain text", async (p) => {
+  await p.openRef("יוד קי ג-ה");
+  p.key("m", { ctrlKey: true });
+  await p.settle();
+  ok(p.$("dialog.writing .noteForm.wide .noteField"), "the window is open at once");
+  ok(p.$(".richTools"), "with the buttons of the look");
+  noteField(p).innerHTML = "<div>פתיחה <b>מודגשת</b></div><ol><li>ראשון</li><li><u>שני</u></li></ol>";
+  noteField(p).dispatchEvent(new p.w.Event("input", { bubbles: true }));
+  p.click(".noteForm .primary");
+  await p.settle();
+  const n = () => JSON.parse(p.eval("JSON.stringify(prefs.notes[current().label])"));
+  eq(n().text, "פתיחה מודגשת\nא. ראשון\nב. שני", "the text has the letters in it");
+  eq(JSON.stringify(n().rich), JSON.stringify([{ r: [["פתיחה ", ""], ["מודגשת", "b"]] }, { r: [["ראשון", ""]], t: "a", d: 0 }, { r: [["שני", "u"]], t: "a", d: 0 }]), "and the look is beside it");
+  p.key("m", { ctrlKey: true });
+  await p.settle();
+  ok(noteField(p).querySelector("b") && noteField(p).querySelectorAll("ol > li").length === 2, "it comes back with its look");
+  ok(!p.eval("dirty()"), "and opening it changes nothing");
+  // Only the look is changed: it is a change, and it is saved.
+  noteField(p).querySelector("b").replaceWith("מודגשת");
+  noteField(p).dispatchEvent(new p.w.Event("input", { bubbles: true }));
+  ok(p.eval("dirty()"), "a change of the look is a change");
+  p.click(".noteForm .primary");
+  await p.settle();
+  ok(!n().rich[0].r.some((r) => r[1]) && n().rich.length === 3, "saved without the bold");
+  // To print, with the letters.
+  const items = JSON.parse(await p.eval("pageItems(current(),{note:true,groups:[]}).then(r=>JSON.stringify(r.items))"));
+  ok(items.some((i) => i.list?.mark === "ב." && i.runs[0][1] === "u"), "the lists go to print and to Word");
+  // Words that were changed elsewhere are shown as they are, without the look.
+  p.eval("prefs.notes[current().label].text='אחר'");
+  eq(p.eval("richOf(prefs.notes[current().label])"), null, "a look of other words is not used");
+});
+
+test("a backup brings the look of its notes, and only what is known", async (p) => {
+  await p.openRef("יוד קי ג-ה");
+  const base = { q: "יוד קי ג", label: "מקום" };
+  p.eval("prefs.notes={k:{q:'יוד קי ג',label:'מקום',text:'רגיל'}}");
+  p.w.backup = { iyun: 1, notes: {
+    k: { ...base, text: "א. בדיקה", rich: [{ r: [["בדיקה", "b"]], t: "a", d: 0 }] },
+    x: { ...base, text: "מילה", rich: [{ r: [["מילה", "b"]], t: "evil", on: 1 }] },
+    y: { ...base, text: "מילה", rich: "<img src=x>" },
+  } };
+  await p.eval("mergeBackup(backup)");
+  await p.settle();
+  const n = JSON.parse(p.eval("JSON.stringify(prefs.notes)"));
+  eq(n.k.text, "רגיל\n———\nא. בדיקה", "the texts are joined");
+  ok(p.eval("richOf(prefs.notes.k)?.[2].t") === "a", "with the look of the one that has it");
+  eq(JSON.stringify(n.x.rich), JSON.stringify([{ r: [["מילה", "b"]] }]), "nothing else comes in");
+  ok(!("rich" in n.y), "and what is not lines is left out");
+});
+
 test("a note brings only the opening words, and finds the sources named in it", async (p) => {
   await p.openRef("יוד קי ג-ה");
   p.eval(`write({ key: "test", base: { label: "בדיקה", q: current().q, words: "אחת שתיים שלוש ארבע חמש שש שבע" }, text: "" })`);
   await p.settle();
-  const field = () => p.$(".noteForm textarea"),
+  const field = () => p.$(".noteForm .noteField"),
     tool = (label) => p.$$(".noteTools button").find((b) => b.textContent.includes(label));
   ok(p.$(".noteForm .noteWords").textContent === "אחת שתיים שלוש ארבע חמש וכו'", "the form shows the opening words: " + p.$(".noteForm .noteWords").textContent);
   p.click(tool("ציטוט"));
@@ -394,7 +446,7 @@ test("the button of the left strip writes a note on the line being read", async 
   ok(p.$("#railL #railNote"), "the button stands in the left strip");
   p.click("#railNote");
   await p.settle();
-  ok(p.$(".noteForm textarea"), "the note opens");
+  ok(p.$(".noteForm .noteField"), "the note opens");
   ok(p.eval("draft.base.lid") === p.eval("current().ids[0]"), "on the line at the top: " + p.eval("draft.base.label"));
   p.eval("draft=null;dialog.open&&dialog.close();current().line=1");
   ok(p.eval("runCommand('noteOnPart')"), "also as a command, for the bars");
@@ -745,7 +797,7 @@ test("daily backups of the notes are listed and restored", async (p) => {
     p.eval("dialog.open&&dialog.close()");
     p.key("m", { ctrlKey: true });
     await p.settle();
-    const field = p.$(".noteForm textarea");
+    const field = p.$(".noteForm .noteField");
     field.value = text;
     field.dispatchEvent(new p.w.Event("input", { bubbles: true }));
     p.click(".noteForm .primary");
@@ -1236,7 +1288,7 @@ test("Ctrl+Shift with an arrow chooses words in a field, and does not move the t
     target.dispatchEvent(e);
     return e.defaultPrevented;
   };
-  ok(!press(p.$(".noteForm textarea")), "the key is left to the note being written");
+  ok(!press(p.$(".noteForm .noteField")), "the key is left to the note being written");
   p.eval("draft=null;dialog.close()");
   ok(!press(p.$("#q")), "and to the field of the source");
   eq(order(), before, "the tabs stand as they stood");

@@ -122,7 +122,12 @@ async function mergeBackup(data, error) {
     if (old && !fresh.length) continue;
     if (old) {
       // What the note here knows of its place stays as it is.
-      notes[key] = { ...old, text: [old.text, ...fresh].join("\n———\n") };
+      const added = fresh.map((text) => ({ text, rich: n.rich }));
+      notes[key] = {
+        ...old,
+        text: [old.text, ...fresh].join("\n———\n"),
+        rich: joinRich([old, ...added], "———"),
+      };
       count++;
       continue;
     }
@@ -130,6 +135,7 @@ async function mergeBackup(data, error) {
       q: n.q,
       label: n.label,
       text: n.text,
+      rich: richOf(n) || undefined,
       ...(typeof n.lid === "number" && typeof n.snip === "string"
         ? { lid: n.lid, snip: n.snip, ...(Number.isInteger(n.bid) ? { bid: n.bid } : {}) }
         : {}),

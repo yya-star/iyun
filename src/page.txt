@@ -9,6 +9,7 @@ logic: ui/reader.js        # the look of the page, connecting a library, opening
 logic: ui/keys.js          # the keyboard
 logic: ui/start.js         # what happens when the program opens
 logic: ui/menus.js         # the menus: library, tabs, view
+logic: ui/note-editor.js   # the look of a note: bold, underline, lists in letters, copying to Word and from it
 logic: ui/notes.js         # personal notes: the list, the form, saving
 logic: ui/commentaries.js  # the commentaries pane: choosing, ordering, drawing
 logic: ui/tree.js          # the table of contents of a book, and the parallel pane

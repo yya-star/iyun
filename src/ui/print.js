@@ -15,10 +15,9 @@ async function pageItems(v, want) {
     for (let [, n] of pageNotes(v, only)) {
       // The reader's own words go out as written, vowels and paragraphs too.
       const lead = n.words ? closed(n.words) : "הערה אישית:";
-      n.text
-        .split(/\n+/)
-        .filter((t) => t.trim())
-        .forEach((text, i) => items.push({ style: "", text, lead: i ? "" : lead }));
+      const lines = noteLines(n);
+      if (lines[0]?.list) items.push({ style: "", text: "", lead });
+      lines.forEach((s, i) => items.push({ style: "", ...s, lead: i || s.list ? "" : lead }));
     }
   let side = v.pairMode === "cross" ? v.cross : v.direct;
   if (want.side && side && !(only != null && v.pairMode === "cross")) {
@@ -218,7 +217,13 @@ function pageItem(i) {
     i.style,
   );
   if (i.lead) p.append(node("b", i.lead), " ");
-  p.append(i.text);
+  if (i.list) {
+    p.classList.add("listLine");
+    p.style.marginInlineStart = 1.6 * (i.list.depth + 1) + "em";
+    p.append(node("span", i.list.mark, "listMark"));
+  }
+  if (i.runs) p.append(...runNodes(i.runs));
+  else p.append(i.text);
   return p;
 }
 async function printPage(items, columns = false, file = null) {

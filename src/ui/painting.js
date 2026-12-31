@@ -508,7 +508,7 @@ document.addEventListener("pointerdown", (e) => {
   if (
     e.button ||
     e.pointerType === "touch" ||
-    e.target.closest?.("input, textarea, select, .grip, #divider, #acts")
+    e.target.closest?.("input, textarea, select, .noteForm, .grip, #divider, #acts")
   )
     return;
   const sel = window.getSelection(),

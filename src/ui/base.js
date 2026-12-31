@@ -122,6 +122,7 @@ let prefs = {
   multiComments: false,
   barNames: false,
   noteRoom: true,
+  noteWindow: true,
   notePaper: true,
   linkMarks: false,
   rightMenu: true,
