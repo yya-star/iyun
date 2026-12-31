@@ -91,7 +91,8 @@ function chooseLine(v, n) {
     v.line = n;
     v.which = "all";
     if (v.expanded && v.groups) drawPane(v);
-    else openPane(v);
+    else if (prefs.clickComments) openPane(v);
+    else paintSource();
   }
   $("section").children[n]?.scrollIntoView({ block: "nearest" });
 }
@@ -184,6 +185,47 @@ function step(d, held) {
   });
   return true;
 }
+// Turning the wheel on at the end of the source opens the next one, and at its
+// head the one before (setting wheelNext). The turn that brought the reader to
+// the end does not count, nor does what is left of it once the next is open.
+const WHEEL_REST = 250;
+let turning = { v: null, d: 0, sum: 0, from: 0, last: 0 },
+  turned = false;
+function atEnd(el, d) {
+  for (let box = el; box && box !== document.body; box = box.parentElement) {
+    if (box.scrollHeight <= box.clientHeight + 4 || !/auto|scroll/.test(getComputedStyle(box).overflowY)) continue;
+    if (d > 0 ? box.scrollTop + box.clientHeight < box.scrollHeight - 3 : box.scrollTop > 3) return false;
+  }
+  const page = document.documentElement;
+  return d > 0 ? window.scrollY + innerHeight >= page.scrollHeight - 3 : window.scrollY <= 3;
+}
+function wheelOn(e, now = performance.now()) {
+  const v = current();
+  if (!prefs.wheelNext || !v || turned || !e.deltaY || e.ctrlKey || e.shiftKey || e.altKey) return;
+  if (dialog.open || searchPageOpen() || !e.target.closest?.("article")) return;
+  const d = e.deltaY > 0 ? 1 : -1;
+  if (!atEnd(e.target, d)) {
+    turning.v = null;
+    return;
+  }
+  if (turning.v !== v || turning.d !== d || now - turning.last > 1500)
+    turning = { v, d, sum: 0, from: now + WHEEL_REST, last: now };
+  turning.last = now;
+  if (now < turning.from) return;
+  turning.sum += Math.abs(e.deltaY) * (e.deltaMode === 1 ? 33 : e.deltaMode === 2 ? innerHeight : 1);
+  // Going back asks for more: a quick return to the head is common.
+  if (turning.sum < (d > 0 ? 200 : 400)) return;
+  turning.v = null;
+  const query = d > 0 ? v.next : v.prev;
+  if (!query) return;
+  turned = true;
+  openRef(query)
+    .then((next) => {
+      if (d < 0 && next && next === current()) window.scrollTo(0, document.documentElement.scrollHeight);
+    })
+    .finally(() => setTimeout(() => (turned = false), 400));
+}
+document.addEventListener("wheel", (e) => wheelOn(e), { passive: true });
 function followComments(v, line) {
   const body = id("pairBody"),
     key = v.ids[line];

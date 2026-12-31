@@ -27,6 +27,7 @@ const paths = {
   palette:
     "M12 3a9 9 0 1 0 0 18c2 0 2-2 1-3s0-3 2-3h3a3 3 0 0 0 3-3c0-5-4-9-9-9M7.5 11v.2M10 7v.2M15 7.500v.2",
   pin: "M9 3H15L14 10L18 14H6L10 10ZM12 14V21",
+  tabs: "M3 6H10V10H21V20H3ZM14 6H21",
   lines: "M4 6H20M4 12H20M4 18H13",
   redo: "M9 5L4 10L9 15M4 10H15a5 5 0 0 1 0 10H12",
 };
@@ -113,6 +114,7 @@ let prefs = {
   headCopy: true,
   followWords: false,
   railNames: false,
+  tabsAt: "auto",
   searchPlace: "side",
   searchIn: [],
   smallRails: false,
@@ -151,6 +153,9 @@ let prefs = {
   acts: true,
   noteInk: true,
   arrows: true,
+  clickComments: true,
+  wheelNext: true,
+  copyPlain: true,
   place: true,
   ready: true,
   tools: [],

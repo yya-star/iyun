@@ -141,6 +141,17 @@ def check(page):
     assert page.locator('#bar [data-bar="copy"] .barName').is_visible()
     assert page.locator('#bar [data-bar="copy"]').bounding_box()["width"] > icon + 10
     assert page.locator('#bar [data-bar="cmd:studySets"]').is_visible()
+    # The names in the editors of the bar and the strips stay whole, one line
+    # high, in a wide dialog: the list of sides once pushed them to a letter a row.
+    page.evaluate("settings('tools')")
+    page.wait_for_selector("#panel .barEditor .railPlace")
+    for name in ("books", "words", "search", "notes"):
+        row = page.locator(f'#panel .barRow[data-item="{name}"]:has(.railPlace)')
+        if row.count():
+            item, side = row.locator(".barItem").bounding_box(), row.locator(".railPlace").bounding_box()
+            assert item["height"] < 40 and item["width"] > side["width"], (name, item, side)
+    page.locator("#panel .railPlace").first.scroll_into_view_if_needed()
+    page.keyboard.press("Escape")
     # The wide page for writing a note.
     page.keyboard.press("Control+m")
     page.wait_for_selector(".noteTools")
@@ -157,6 +168,13 @@ def check(page):
     if linked.count():
         assert page.evaluate("getComputedStyle(document.querySelector('section p.linked')).borderBottomWidth") == "0px"
     right_menu(page)
+    # Words of the Gemara that are marked and copied with the keyboard.
+    page.evaluate("openRef('בק כג:')")
+    page.wait_for_function("current().kind==='B'")
+    copied = page.evaluate("""()=>{const p=document.querySelector('section p');p.textContent='מאי ניהו? — יציאות, הויין!';
+        getSelection().selectAllChildren(p);const e=new ClipboardEvent('copy',{clipboardData:new DataTransfer(),bubbles:true,cancelable:true});
+        p.dispatchEvent(e);getSelection().removeAllRanges();return e.clipboardData.getData('text/plain')}""")
+    assert copied == "מאי ניהו יציאות, הויין", copied
     print("Views passed")
 
 

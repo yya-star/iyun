@@ -12,14 +12,16 @@
 #bar {
   display: none;
 }
-body[data-shell="classic"] {
+body {
   --stat: 0px;
+}
+body[data-shell="classic"] {
   font-family: "Segoe UI", Arial, sans-serif;
 }
-body[data-shell="classic"].reading:not(.noStatus) {
+body.reading:not(.noStatus) {
   --stat: 27px;
 }
-body[data-shell="classic"]:not(.focus):has(#tabs:not([hidden])) {
+body[data-tabs="bottom"]:not(.focus):has(#tabs:not([hidden])) {
   --foot: calc(var(--stat) + 33px);
 }
 body[data-shell="classic"]:not(.focus) > header {
@@ -48,7 +50,7 @@ body[data-shell="classic"] header #home svg {
 body[data-shell="classic"] #connect {
   border-color: var(--line);
 }
-body[data-shell="classic"].reading:not(.focus) main {
+body:is([data-shell="classic"], [data-tabs="bottom"]).reading:not(.focus) main {
   padding-bottom: var(--foot);
 }
 body[data-shell="classic"] header :is(#library, #searchAll, #shelfMenu, #tabMenu, #viewMenu, #stars, #settings) {
@@ -176,7 +178,7 @@ body[data-shell="classic"] {
   margin: 3px 0 3px 3px;
   background: radial-gradient(circle at 1.5px 1.5px, var(--line) 1.3px, transparent 1.6px) 0 0 / 4px 4px;
 }
-body[data-shell="classic"] :is(button, input, select, form, article, #commentPane, #parallel, .gloss, #menu, dialog, #finder, #comments) {
+body[data-shell="classic"] :is(button, input, select, form, article, #commentPane, #parallel, #foundPane, .gloss, #menu, dialog, #finder, #comments) {
   border-radius: 2px;
 }
 body[data-shell="classic"] form {
@@ -186,7 +188,7 @@ body[data-shell="classic"].reading:not([data-density="roomy"]) main {
   width: calc(100% - 8px);
   max-width: none;
 }
-body[data-shell="classic"] :is(article, #commentPane, #parallel) {
+body[data-shell="classic"] :is(article, #commentPane, #parallel, #foundPane) {
   border: 3px double var(--frame);
 }
 body[data-shell="classic"].reading:not(.focus) article {
@@ -227,11 +229,15 @@ body[data-shell="classic"] #menu button {
   padding: 4px 12px;
   font-size: 14px;
 }
-/* The tabs are at the foot, over the status line. */
-body[data-shell="classic"] #tabs {
+/* The tabs at the foot, over the status line, and between the strips where
+   these reach the end of the window (setting tabsAt). */
+body[data-tabs="side"] #tabs {
+  display: none;
+}
+body[data-shell][data-tabs="bottom"] #tabs {
   position: fixed;
-  right: 0;
-  left: 0;
+  right: var(--right, 0);
+  left: var(--left, 0);
   bottom: var(--stat);
   z-index: 9;
   align-items: flex-start;
@@ -241,8 +247,55 @@ body[data-shell="classic"] #tabs {
   overflow: auto hidden;
   scrollbar-width: none;
   background: var(--bg);
-  border-top: 3px double var(--frame);
+  border-top: 1px solid var(--line);
   border-bottom: 0;
+}
+body[data-shell="classic"][data-tabs="bottom"] #tabs {
+  right: 0;
+  left: 0;
+  border-top: 3px double var(--frame);
+}
+body[data-tabs="bottom"]:not([data-shell="cards"]) .tab {
+  border-radius: 0 0 9px 9px;
+}
+body[data-tabs="bottom"]:not([data-shell="classic"]) .tab.active {
+  box-shadow: inset 0 -2px var(--gold);
+}
+body[data-shell="classic"][data-tabs="top"] #tabs {
+  align-items: flex-end;
+  gap: 1px;
+  padding: 3px 6px 0;
+  background: var(--bg);
+}
+/* The same tabs as a list, one under the other. */
+.sideTabs {
+  display: grid;
+  gap: 3px;
+}
+body[data-shell] .sideTabs .tab:is(.tab, .active) {
+  height: auto;
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+body[data-shell] .sideTabs .tab.tab.active {
+  box-shadow: inset 3px 0 var(--gold);
+}
+body[data-shell] .sideTabs .tab button:first-child {
+  flex: 1;
+  max-width: none;
+  text-align: start;
+  white-space: normal;
+}
+body:not([data-tabs="side"]) .rail [data-view="tabs"] {
+  display: none;
+}
+/* The pin of a tab that is not pinned is faint until it is wanted. */
+.tab .pinTab {
+  opacity: 0.4;
+}
+.tab .pinTab:is(:hover, :focus-visible) {
+  opacity: 1;
 }
 body[data-shell="classic"] .tab button {
   padding-inline: 6px 2px;
@@ -258,13 +311,21 @@ body[data-shell="classic"] .tab button:first-child {
   text-align: start;
 }
 body[data-shell="classic"] .tab {
-  flex: 0 1 185px;
-  min-width: 134px;
+  flex: 0 1 200px;
+  min-width: 150px;
   height: 27px;
   background: var(--soft);
   border: 1px solid color-mix(in srgb, var(--line) 80%, var(--ink));
   border-top: 0;
   border-radius: 0 0 3px 3px;
+}
+body[data-shell="classic"][data-tabs="top"] #tabs .tab {
+  border-top: 1px solid color-mix(in srgb, var(--line) 80%, var(--ink));
+  border-bottom: 0;
+  border-radius: 3px 3px 0 0;
+}
+body[data-shell="classic"][data-tabs="top"] #tabs .tab.active {
+  box-shadow: inset 0 2px var(--gold);
 }
 body[data-shell="classic"] .tab.active {
   height: 29px;
@@ -467,10 +528,10 @@ body[data-shell="cards"] .sidePane .here > summary {
   background: color-mix(in srgb, var(--ink) 12%, var(--paper));
   border-radius: 9px;
 }
-body[data-shell="cards"].reading:not([data-density="roomy"]) :is(article, #commentPane, #parallel) {
+body[data-shell="cards"].reading:not([data-density="roomy"]) :is(article, #commentPane, #parallel, #foundPane) {
   border-radius: 14px;
 }
-body[data-shell="cards"]:not([data-frame="double"]) :is(article, #commentPane, #parallel) {
+body[data-shell="cards"]:not([data-frame="double"]) :is(article, #commentPane, #parallel, #foundPane) {
   border-color: transparent;
 }
 body[data-shell="cards"] #commentTabs .chosen {

@@ -353,6 +353,7 @@ const NAMES = {
   related: "הפניות",
   legend: "מקרא",
   look: "מראה",
+  tabs: "לשוניות",
 };
 function named(rail, name, title, symbol, fn, needs) {
   const b = button("", fn, symbol, title);

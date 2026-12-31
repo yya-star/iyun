@@ -202,6 +202,7 @@ function lineItems(x) {
   if (inSource && v) {
     items.push(
       ["מפרשים על השורה הזאת", done(() => {
+        closeFound();
         v.line = i;
         if (!v.expanded) togglePane();
         else drawPane(v);
@@ -212,9 +213,10 @@ function lineItems(x) {
   items.push(
     ["העתקת כל השורה עם מראה מקום", done(async () => {
       const r = await call("where", { bid: x.bid, lid: x.lid });
-      copyText(bodyText(p).trim() + "\n(" + (r.label || v?.label || "") + ")");
+      copyText(copyWords(bodyText(p).trim(), inSource && v) + "\n(" + (r.label || v?.label || "") + ")");
     })],
-    [inSource ? "פתיחת השורה בלשונית חדשה" : "פתיחת הפירוש כטקסט ראשי", done(async () => {
+    [inSource ? "פתיחת השורה בלשונית חדשה" : "פתיחת הפירוש כספר", done(async () => {
+      if (!inSource) return openAsBook(x.bid, x.lid);
       const r = await call("where", { bid: x.bid, lid: x.lid });
       if (r.error) return notice(r.error);
       openRef(r.q, true);
@@ -298,7 +300,7 @@ async function copyChosen(named) {
   if (!list.length) return;
   const text = list
     .map((x) => rangeIn(x.p, x.from, x.to))
-    .map((r) => r.toString())
+    .map((r, i) => copyWords(r.toString(), list[i].bid === current().bid && current()))
     .join("\n");
   hideActs();
   if (!named) {

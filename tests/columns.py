@@ -32,6 +32,13 @@ def check(page):
     para = '#glosses .gloss[data-place="400"] p'
     assert size(opening, "fontSize") > size(para, "fontSize")
     assert size(opening, "fontWeight") > size(para, "fontWeight")
+    # The font of the commentaries is theirs alone.
+    family = lambda sel: page.locator(sel).first.evaluate("e=>getComputedStyle(e).fontFamily")
+    page.evaluate("setOption(OPTIONS.find(o=>o.key==='glossFont'),'Arial')")
+    assert family(para).startswith("Arial") and family(opening).startswith("Arial"), family(para)
+    assert not family("section p").startswith("Arial"), family("section p")
+    page.evaluate("setOption(OPTIONS.find(o=>o.key==='glossFont'),'')")
+    assert family(para) == family("section p"), "without a choice, as the source"
     # The dash after the opening words, drawn without changing the text.
     dash = page.locator(opening).evaluate("e=>getComputedStyle(e,'::after').content")
     assert "–" in dash, dash

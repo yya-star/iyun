@@ -12,6 +12,7 @@ const dockEl = id("dock"),
     related: ["הפניות", "link", () => openRelated(), "Ctrl+E"],
     legend: ["מקרא הציונים", "marks", () => legend()],
     look: ["מראה", "palette", () => openLook()],
+    tabs: ["לשוניות פתוחות", "tabs", () => showTabList()],
   },
   sides = {
     right: {
@@ -19,7 +20,7 @@ const dockEl = id("dock"),
       body: id("rightBody"),
       title: id("dockTitle"),
       width: "treeWidth",
-      list: ["books", "search", "saved", "ink"],
+      list: ["books", "search", "saved", "ink", "tabs"],
     },
     left: {
       el: id("dockL"),
@@ -35,6 +36,36 @@ for (const s of Object.values(sides)) s.over = s.floating = null;
 function railsOn() {
   return prefs.rails && innerWidth >= 700;
 }
+// Where the open tabs stand (setting tabsAt): over the text, at the foot of the
+// window, or as a list in a side pane, which needs the strips.
+function tabsAt() {
+  const usual = shellName() === "classic" ? "bottom" : "top",
+    want = prefs.tabsAt;
+  if (want === "side") return railsOn() ? "side" : usual;
+  return ["top", "bottom"].includes(want) ? want : usual;
+}
+function showTabList() {
+  host("tabs", "לשוניות פתוחות");
+  drawSideTabs();
+}
+function drawSideTabs() {
+  if (tabsAt() !== "side" || !viewing("tabs")) return;
+  const box = node("div", "", "sideTabs");
+  box.append(...tabs.map(tabBox), button("לשונית חדשה", () => show(-1), "plus"));
+  sides[sideOf("tabs")].body.replaceChildren(box);
+}
+// The place was changed in the settings, which stay open.
+function moveTabs() {
+  placeSides();
+  resizeReader();
+  if (tabsAt() !== "side") return;
+  const name = sideOf("tabs"),
+    body = sides[name].body;
+  setView(name, "tabs");
+  sideTurn.set(body, (sideTurn.get(body) || 0) + 1);
+  body.dataset.view = "tabs";
+  drawSideTabs();
+}
 // Which pane stands at this side now, if any.
 function openView(name) {
   const s = sides[name];
@@ -44,6 +75,7 @@ function viewing(view) {
   return openView(sideOf(view)) === view;
 }
 function placeSides() {
+  document.body.dataset.tabs = tabsAt();
   const rail = railsOn() ? stripWidth() : 0,
     top = Math.max(0, $("header").getBoundingClientRect().bottom) + "px",
     style = document.body.style;
@@ -63,9 +95,13 @@ function placeSides() {
     if (!railsOn() && prefs[name] !== "books" && !s.floating)
       prefs[name] = null;
     // The search has a place of its own.
-    if (searchPlace() !== "side") {
+    if (!searchAtSide()) {
       if (prefs[name] === "search") prefs[name] = null;
       if (s.over === "search") s.over = null;
+    }
+    if (tabsAt() !== "side") {
+      if (prefs[name] === "tabs") prefs[name] = null;
+      if (s.over === "tabs") s.over = null;
     }
     const view = openView(name),
       docked = !!view && !s.floating;
@@ -78,6 +114,7 @@ function placeSides() {
     style.setProperty("--" + name, rail + (docked ? width : 0) + "px");
   }
   style.setProperty("--rail", rail + "px");
+  placeFound();
   id("booksView").hidden = openView("right") !== "books";
   sides.right.body.hidden = !openView("right") || !id("booksView").hidden;
   for (const [el, name] of [
@@ -232,7 +269,7 @@ window.addEventListener("scroll", () => {
 document.addEventListener("pointerdown", (e) => {
   if (
     e.target.closest?.(
-      ".sidePane, .rail, #library, #menu, dialog, #acts, header",
+      ".sidePane, .rail, #library, #menu, dialog, #acts, header, #foundPane",
     )
   )
     return;

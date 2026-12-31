@@ -470,6 +470,38 @@ async function openRef(t, newTab = false) {
   // What was opened, so that a caller knows that it was.
   return v;
 }
+// One open tab, in the row of the tabs or in the list at the side.
+function tabBox(tab, j) {
+  let box = node("div", "", "tab" + (j === active ? " active" : ""));
+  box.append(button(tab.data.label, () => show(j), null, tab.data.label));
+  if (tab.pinned)
+    box.append(button("", () => pinTab(j), "pin", "ביטול ההצמדה"));
+  else {
+    const pin = button("", () => pinTab(j), "pin", "הצמדת הלשונית, שלא תיסגר ולא תוחלף");
+    pin.className = "pinTab";
+    box.append(pin, button("", () => closeTab(j), "x", "סגירת לשונית"));
+  }
+  dressTab(box, tab, j);
+  box.draggable = true;
+  box.ondragstart = (e) => {
+    e.dataTransfer.setData("application/x-iyun-tab", String(j));
+    e.dataTransfer.effectAllowed = "move";
+  };
+  box.ondragover = (e) => {
+    if (e.dataTransfer.types.includes("application/x-iyun-tab")) {
+      e.preventDefault();
+      box.classList.add("drop");
+    }
+  };
+  box.ondragleave = () => box.classList.remove("drop");
+  box.ondrop = (e) => {
+    e.preventDefault();
+    const from = e.dataTransfer.getData("application/x-iyun-tab");
+    box.classList.remove("drop");
+    if (from !== "") moveTab(Number(from), j);
+  };
+  return box;
+}
 function show(i) {
   closeSearchPage();
   if (tabs[i]?.stub) return wake(i);
@@ -492,33 +524,8 @@ function show(i) {
   let bar = id("tabs");
   bar.hidden = !tabs.length;
   bar.replaceChildren();
-  tabs.forEach((tab, j) => {
-    let box = node("div", "", "tab" + (j === i ? " active" : ""));
-    box.append(button(tab.data.label, () => show(j), null, tab.data.label));
-    if (tab.pinned)
-      box.append(button("", () => pinTab(j), "pin", "ביטול ההצמדה"));
-    else box.append(button("", () => closeTab(j), "x", "סגירת לשונית"));
-    dressTab(box, tab, j);
-    box.draggable = true;
-    box.ondragstart = (e) => {
-      e.dataTransfer.setData("application/x-iyun-tab", String(j));
-      e.dataTransfer.effectAllowed = "move";
-    };
-    box.ondragover = (e) => {
-      if (e.dataTransfer.types.includes("application/x-iyun-tab")) {
-        e.preventDefault();
-        box.classList.add("drop");
-      }
-    };
-    box.ondragleave = () => box.classList.remove("drop");
-    box.ondrop = (e) => {
-      e.preventDefault();
-      const from = e.dataTransfer.getData("application/x-iyun-tab");
-      box.classList.remove("drop");
-      if (from !== "") moveTab(Number(from), j);
-    };
-    bar.append(box);
-  });
+  bar.append(...tabs.map(tabBox));
+  drawSideTabs();
   bar.append(button("", () => show(-1), "plus", "חיפוש חדש"));
   q.value = v?.show || v?.q || "";
   id("clear").hidden = !v;
@@ -666,9 +673,30 @@ click("find", () => {
   id("needle").select();
 });
 click("full", () => document.body.classList.toggle("focus"));
+// The words of the Gemara are copied without the question marks, exclamation
+// marks and dashes that its editors put in (setting copyPlain). What joins two
+// words stays, and so does all other punctuation.
+const isGemara = (v) => v?.kind === "B" || !!v?.book?.startsWith("תלמוד ירושלמי");
+function copyWords(text, v) {
+  if (!prefs.copyPlain || !isGemara(v)) return text;
+  return visibleText(text)
+    .replace(/[^\S\n]*[?!]+/g, "")
+    .replace(/[^\S\n]*[—–][^\S\n]*|[^\S\n]+-(?=\s|$)[^\S\n]*/gm, " ")
+    .replace(/^[^\S\n]+|[^\S\n]+$/gm, "");
+}
+// The same for words that are marked in the source and copied with Ctrl+C.
+document.addEventListener("copy", (e) => {
+  const v = current(),
+    s = window.getSelection(),
+    root = $("section");
+  if (!prefs.copyPlain || !isGemara(v) || v.locked || s.isCollapsed) return;
+  if (!root.contains(s.anchorNode) || !root.contains(s.focusNode)) return;
+  e.clipboardData.setData("text/plain", copyWords(s.toString(), v));
+  e.preventDefault();
+});
 click("copy", async () => {
   let v = current(),
-    text = (v.sourceLabel || v.label) + "\n\n" + v.lines.join("\n\n");
+    text = (v.sourceLabel || v.label) + "\n\n" + copyWords(v.lines.join("\n\n"), v);
   copyText(text, v.locked);
 });
 async function copyText(text, locked) {

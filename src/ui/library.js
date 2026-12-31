@@ -63,6 +63,7 @@ function openPlace(query, e) {
     closeSearchPage();
     return openAside(query);
   }
+  if (e?.target.closest?.("#foundPane") && !e.ctrlKey) return openAside(besideFound(query));
   if (docked) {
     if (e.detail) document.activeElement?.blur();
     const name = sides.left.el.contains(e.target) ? "left" : "right";

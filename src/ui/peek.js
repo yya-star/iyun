@@ -100,7 +100,7 @@ async function citePopup(m, words) {
     ),
     button(
       "",
-      () => copyText(r.label + "\n\n" + r.lines.join("\n\n"), r.locked),
+      () => copyText(r.label + "\n\n" + copyWords(r.lines.join("\n\n"), r), r.locked),
       "copy",
       "העתקה עם מראה מקום",
     ),
@@ -302,12 +302,13 @@ async function linkedPopup(bid, lid, m) {
             "copy",
             "העתקה",
           ),
+          openAsMain(g, r.items[0].id, "פתיחה כספר"),
         );
         card.append(head);
         for (let item of r.items) {
           let p = node("p", visibleText(item.text));
           p.classList.toggle("locked", !!r.locked);
-          addAnchors(p, item.text, item.markers, g.id, item.id);
+          withOpening(p, item, () => addAnchors(p, item.text, item.markers, g.id, item.id));
           card.append(p);
         }
         if (r.credit) card.append(node("small", r.credit, "credit"));
@@ -405,9 +406,11 @@ async function linkedPopup(bid, lid, m) {
             "copy",
             "העתקה",
           ),
+          openAsMain(g, item.id, "פתיחה כספר"),
         );
         let body = node("p", visibleText(item.text));
         body.classList.toggle("locked", !!r.locked);
+        withOpening(body, item);
         card.append(head, body);
         block.append(card);
       }

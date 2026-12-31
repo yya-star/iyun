@@ -220,6 +220,7 @@ function railEditor(draw) {
     box.append(node("strong", side === "right" ? "הסרגל הימני" : "הסרגל השמאלי", "railSide"));
     if (side === "left") box.append(note);
     lists[side].forEach((v, i) => {
+      if (v === "tabs" && tabsAt() !== "side") return;
       const row = node("div", "", "barRow"),
         where = node("select");
       row.dataset.item = v;

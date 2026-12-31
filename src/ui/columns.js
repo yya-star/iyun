@@ -53,6 +53,15 @@ function markOpening(para, end, dash) {
   if (last && dash) last.dataset.dash = "";
 }
 
+// The same for a comment that is shown anywhere else: beside the source, in the
+// comparison, or opened from a mark. `add` puts in the marks of the paragraph.
+// The opening is found before them, and set apart after them.
+function withOpening(para, item, add) {
+  const opening = boldOpenings() && commentOpening(item, para.textContent);
+  add?.();
+  if (opening) markOpening(para, opening.end, opening.dash);
+}
+
 // The words of an opening as they are looked for in the source: without
 // vowels, without "וכו'" and without the signs around them.
 function openingWords(text) {
@@ -136,7 +145,8 @@ $("section").addEventListener(
     if (!at) return;
     const hit = columnLinks.find((l) => l.range?.isPointInRange(at.startContainer, at.startOffset));
     if (!hit) return;
-    if (hit.p.classList.contains("lineFocus")) {
+    // Also when a press on a line leaves the commentaries as they are.
+    if (hit.p.classList.contains("lineFocus") || !prefs.clickComments) {
       e.stopPropagation();
       goToComment(hit.place);
     } else wantedComment = hit.place; // shown once the line is chosen and drawn
